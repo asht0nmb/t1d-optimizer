@@ -14,6 +14,7 @@ In order of how much waits on them.
   - 0009: steps up to 60 minutes apart are one site change. Change `site_changes.step_window_minutes`.
   - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds the true time.
   - 0005: the alarm names, listed in `docs/operating_docs/PUMP_CODES.md`.
+- Undecided: `scripts/repair_nightly_sync_tz.py` and two older docs on `main` hold dated bolus ids and one CGM sequence number from your pump. They name nobody and hold no glucose values, and `main` is public. To settle: accept them, or ask for a history rewrite like the October one. The script should not be run again either way.
 - Would help: three days you know well, compared by eye with t:connect after the download.
 - For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Your notes stopped partway, so add anything it doesn't cover.
 

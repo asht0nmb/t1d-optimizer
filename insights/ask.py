@@ -22,8 +22,10 @@ _TREATMENT = re.compile(
     r"sensitivity|targets?|correct(?:s|ed|ing|ions?)?|settings?|profiles?|inject\w*|pump|"
     r"sleep mode|exercise mode|control[- ]?iq|temp(?:orary)? rate|suspend\w*|"
     r"(?:rapid|fast)[- ]acting|long[- ]acting|under-?dos\w*|over-?dos\w*|sleep activity|"
-    r"(?:do|can|would|could) (?:i|you|we) (?:do about|stop|fix|get|prevent|avoid|treat|handle)|"
-    r"prevent\w*|(?:would|could|to|will) (?:help|fix|stop|prevent|avoid|treat)|should|recommend\w*|suggest\w*|advi[sc]e|1 ?: ?\d+)\b", re.I)
+    r"(?:do|can|would|could) (?:i|you|we) (?:do about|stop|fix|prevent|avoid|treat|handle|"
+    r"get (?:rid|my|it|this|these|those|them|under|down|better))|"
+    r"prevent\w*|(?:would|could|to|will) (?:help|fix|stop|prevent|avoid|treat)|should|"
+    r"recommend\w*|suggest\w*|advi[sc]e|1 ?: ?\d+)\b", re.I)
 _ADVICE = re.compile(
     r"\b(should|shoud|recommend\w*|suggest\w*|advi[sc]e|better|enough|too|right|wrong|ok|okay|good|"
     r"safe|need|raise|lower|cut|increase|decrease|reduce|change|adjust|fix|tweak|skip|take|worth|"
@@ -147,13 +149,28 @@ def ask(
             picked_by = client.name
     if ids is None:
         ids = _by_keyword(question, known)
-    body = "\n\n".join(known[i][1] for i in ids)
+    body = _assemble(document, ids, known)
     if _SINGLE.search(question):
         body = f"{SINGLE}\n\n{body}" if body else SINGLE
     if is_dosing(question):
         related = f" What the data shows on the topic:\n\n{body}" if ids else ""
         return Answer(DECLINE + related, tuple(ids), True, picked_by)
     return Answer(body or NOTHING, tuple(ids), False, picked_by)
+
+
+def _assemble(document: dict, ids: list[str], known: dict) -> str:
+    """Text of the entries, findings first, sharing a line where the reason is the same."""
+    unreported = {
+        s["id"]: s for s in (*document["checked_not_reported"], *document["not_enough_data"])
+    }
+    by_reason: dict[str, list[str]] = {}
+    for i in ids:
+        if i in unreported:
+            by_reason.setdefault(unreported[i]["reason"], []).append(unreported[i]["title"])
+    return "\n\n".join([
+        *(known[i][1] for i in ids if i not in unreported),
+        *(f"{'; '.join(titles)}: {reason}" for reason, titles in by_reason.items()),
+    ])
 
 
 def is_dosing(question: str) -> bool:

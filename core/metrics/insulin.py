@@ -13,7 +13,8 @@ from core.metrics.windows import local_day_bounds
 
 DAILY_COLUMNS = [
     "date", "basal_units", "bolus_units", "auto_bolus_units", "total_units",
-    "carbs_g", "basal_unknown_minutes", "zero_basal_minutes", "two_pump_minutes", "complete",
+    "carbs_g", "basal_unknown_minutes", "zero_basal_minutes", "two_pump_minutes",
+    "repeated_minutes", "complete",
 ]
 
 
@@ -129,6 +130,20 @@ def _covered(start: np.ndarray, end: np.ndarray) -> float:
     return float(total)
 
 
+def _repeated_hours(basal: pd.DataFrame | None, limit: int) -> np.ndarray:
+    """Start of each clock hour one pump ran twice, once per pump and hour.
+
+    A pump whose clock is set back writes twice the usual commands in the hours
+    it goes through again.
+    """
+    if not _usable(basal, "timestamp"):
+        return np.array([], dtype="int64")
+    hour = pd.to_datetime(basal["timestamp"], utc=True).dt.floor("h")
+    pump = basal["pump_serial"] if "pump_serial" in basal.columns else pd.Series("", basal.index)
+    count = hour.groupby([pump, hour]).size()
+    return pd.DatetimeIndex(count.index[count > limit].get_level_values(1)).as_unit("ns").asi8
+
+
 def daily_insulin(
     frames: dict[str, pd.DataFrame],
     *,
@@ -148,6 +163,7 @@ def daily_insulin(
     seg = _basal_segments(frames, since, until, settings)
     seg_start, seg_end = seg["start"].to_numpy(dtype="int64"), seg["end"].to_numpy(dtype="int64")
     rate, seg_pump = seg["rate"].to_numpy(dtype=float), seg["pump"].to_numpy()
+    repeated = _repeated_hours(frames.get("basal"), settings.repeated_hour_commands)
     bolus, requests = frames.get("bolus"), frames.get("requests")
     bolus_ns = units = auto = None
     if _usable(bolus, "timestamp", "insulin_units"):
@@ -173,6 +189,7 @@ def daily_insulin(
         per_pump = sum(_covered(a[on & (pump == p)], b[on & (pump == p)]) for p in set(pump))
         two_pumps = per_pump / 60e9 - _covered(a[on], b[on]) / 60e9
         length = (hi - lo) / 60e9
+        repeated_min = 60.0 * np.count_nonzero((repeated >= lo) & (repeated < hi))
 
         bolus_units = auto_units = np.nan
         if bolus_ns is not None:
@@ -192,8 +209,10 @@ def daily_insulin(
                 "basal_unknown_minutes": max(length - known_min, 0.0),
                 "zero_basal_minutes": zero_min,
                 "two_pump_minutes": two_pumps,
+                "repeated_minutes": repeated_min,
                 "complete": bool(
                     100 * known_min / length >= settings.insulin_day_min_known_pct
+                    and 100 * repeated_min / length <= 100 - settings.insulin_day_min_known_pct
                     and two_pumps <= settings.basal_max_hold_minutes
                     and (bolus_ns is None or np.isfinite(bolus_units))
                 ),

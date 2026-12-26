@@ -127,7 +127,7 @@ def run(args: argparse.Namespace) -> int:
 
     from apps.local.data import load_view_frames
     from core.storage.parquet import ParquetStorage
-    from ingestion.storage import PROCESSED_DIR
+    from ingestion.storage import PROCESSED_DIR, UPGRADED_DIR
 
     storage = ParquetStorage(ROOT / PROCESSED_DIR)
     frames = load_view_frames(storage, view="enriched")
@@ -137,11 +137,14 @@ def run(args: argparse.Namespace) -> int:
         return 1
     end = dt.date.fromisoformat(args.end) if args.end else None
     bundle = export(frames, origin="personal", end_date=end, days=args.days)
-    bundle["data_version"] = dict(saved=saved, current=PIPELINE_VERSION)
+    bundle["data_version"] = dict(saved=saved, current=PIPELINE_VERSION,
+                                  relabelled=PROCESSED_DIR == UPGRADED_DIR)
     write(bundle, PERSONAL_FILE)
     if saved != PIPELINE_VERSION:
         print(f"Note: {PROCESSED_DIR} was saved in format {saved or 'unknown'} and the current format is "
-              f"{PIPELINE_VERSION}. Some labels are the old ones, and newer fields such as carb ratio are blank.")
+              f"{PIPELINE_VERSION}. Newer fields such as carb ratio are blank until a new download"
+              + (", but the labels are corrected." if PROCESSED_DIR == UPGRADED_DIR
+                 else ". Correct the labels now with: uv run python main.py upgrade"))
     print(f"Wrote {PERSONAL_FILE.relative_to(ROOT)}")
     if args.open:
         return _serve({"T1D_REVIEW_FILE": str(PERSONAL_FILE)}, args.port)

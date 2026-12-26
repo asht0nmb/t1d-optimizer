@@ -113,9 +113,14 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from apps.personal.telegram.digest import build_day_digest, build_trends_digest, compute_tir
+from apps.personal.telegram.digest import (
+    build_day_digest,
+    build_trends_digest,
+    compute_tir,
+)
 from core.storage.protocol import Storage
 from detection.config import AppConfig
+from detection.readings import glucose_values
 
 __all__ = [
     "LLMClient",
@@ -334,7 +339,7 @@ def _trends_context(*, storage: Storage, config: AppConfig, tz: ZoneInfo, today)
         since = datetime(today.year, today.month, today.day, tzinfo=tz) - timedelta(days=window - 1)
         until = datetime(today.year, today.month, today.day, tzinfo=tz) + timedelta(days=1)
         cgm = _read_window(storage, "cgm", since, until)
-        bg = cgm["bg_mgdl"] if "bg_mgdl" in cgm.columns else None
+        bg = glucose_values(cgm, config) if "bg_mgdl" in cgm.columns else None
         tir_by_window[window] = (
             compute_tir(bg, low=config.bg_targets.low, high=config.bg_targets.high)
             if bg is not None

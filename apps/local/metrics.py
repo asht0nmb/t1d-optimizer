@@ -8,6 +8,7 @@ import pandas as pd
 
 from apps.local.dates import date_window_bounds, iter_dates_in_window
 from core.metrics.cgm_metrics import time_in_range
+from detection.readings import glucose_values
 
 
 def compute_tir_percent(bg: pd.Series, *, low: float, high: float) -> float:
@@ -54,7 +55,7 @@ def tir_summary_for_windows(
         if subset.empty:
             summary[window] = None
         else:
-            summary[window] = compute_tir_percent(subset["bg_mgdl"], low=low, high=high)
+            summary[window] = compute_tir_percent(glucose_values(subset), low=low, high=high)
     return summary
 
 

@@ -259,3 +259,18 @@ def test_ask_applies_the_privacy_rule(review, frames):
     with pytest.raises(PrivacyError):
         ask.ask(doc, "q", client=model)
     assert model.seen == []
+
+
+def test_answer_groups_entries_that_share_a_reason():
+    document = {
+        "checked_not_reported": [
+            {"id": "a", "title": "Highs overnight", "reason": "Nothing consistent."},
+            {"id": "b", "title": "Highs at midday", "reason": "Nothing consistent."},
+        ],
+        "not_enough_data": [{"id": "c", "title": "Weekends", "reason": "Too few days."}],
+    }
+    known = {"a": ("", "x"), "b": ("", "x"), "c": ("", "x"), "d": ("", "A finding.")}
+    assert ask._assemble(document, ["a", "b", "c", "d"], known) == (
+        "A finding.\n\nHighs overnight; Highs at midday: Nothing consistent.\n\n"
+        "Weekends: Too few days."
+    )
