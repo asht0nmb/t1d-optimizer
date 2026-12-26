@@ -37,6 +37,7 @@ from core.storage.records import (
     DetectionResult,
     FetchState,
     UpsertResult,
+    check_replacement,
 )
 
 logger = logging.getLogger(__name__)
@@ -217,6 +218,29 @@ class ParquetStorage:
         # the table disappear.
         kept.to_parquet(path, index=False)
         return deleted
+
+    def replace_pump_rows(
+        self, name: str, pump_serial: str, df: pd.DataFrame
+    ) -> int:
+        spec = get_spec(name)
+        check_replacement(name, pump_serial, df, spec.primary_key)
+        path = self._table_path(name)
+        parts = [df]
+        if path.exists():
+            old = pd.read_parquet(path)
+            if not old.empty:
+                parts.insert(0, old[old["pump_serial"] != pump_serial])
+        kept = [p for p in parts if not p.empty]
+        out = (
+            pd.concat(kept, ignore_index=True)
+            .sort_values(spec.time_column, kind="stable").reset_index(drop=True)
+            if kept else parts[0].iloc[:0]
+        )
+        self.root.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".part")
+        out.to_parquet(partial, index=False)
+        partial.replace(path)
+        return len(df)
 
     # ── fetch state ─────────────────────────────────────────────────
 

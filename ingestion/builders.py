@@ -197,7 +197,7 @@ def _decode_egv_timestamp(egv_seconds: int, event_dt) -> "datetime | None":
 def build_cgm_df(
     events: list, pump_serial: str, clock: PumpClock = _NO_CLOCK
 ) -> pd.DataFrame:
-    """Sensor readings. A backfilled reading is placed at its sensor time."""
+    """Every logged reading. A backfilled one is placed at its sensor time."""
     rows = []
     for e in events:
         sensor = next((s for cls, s in _SENSOR_BY_CLASS if isinstance(e, cls)), None)
@@ -223,14 +223,8 @@ def build_cgm_df(
             "algorithm_state": _int(e, "algorithmStateRaw"),
             "sensor_type": sensor,
         })
-    df = _frame("cgm", rows)
-    if df.empty:
-        return df
-    df = df.drop_duplicates(subset=["seqnum", "pump_serial"], keep="first")
-    # Two live readings within a minute are one reading logged twice.
-    step = df["timestamp"].diff()
-    keep = step.isna() | (step >= pd.Timedelta(seconds=60)) | df["backfilled"]
-    return df[keep].reset_index(drop=True)
+    # Repeated readings are kept: core.cgm_quality decides which one to use.
+    return _frame("cgm", rows)
 
 
 # ---------------------------------------------------------------------------

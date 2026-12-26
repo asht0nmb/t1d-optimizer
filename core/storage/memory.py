@@ -27,6 +27,7 @@ from core.storage.records import (
     DetectionResult,
     FetchState,
     UpsertResult,
+    check_replacement,
 )
 
 
@@ -153,6 +154,23 @@ class InMemoryStorage:
         to_delete = int(mask.sum())
         self._tables[name] = df.loc[~mask].reset_index(drop=True)
         return to_delete
+
+    def replace_pump_rows(
+        self, name: str, pump_serial: str, df: pd.DataFrame
+    ) -> int:
+        spec = get_spec(name)
+        check_replacement(name, pump_serial, df, spec.primary_key)
+        old = self._tables.get(name)
+        parts = [df]
+        if old is not None and not old.empty:
+            parts.insert(0, old[old["pump_serial"] != pump_serial])
+        parts = [p for p in parts if not p.empty]
+        self._tables[name] = (
+            pd.concat(parts, ignore_index=True)
+            .sort_values(spec.time_column, kind="stable").reset_index(drop=True)
+            if parts else pd.DataFrame()
+        )
+        return len(df)
 
     # ── fetch state ─────────────────────────────────────────────────
 

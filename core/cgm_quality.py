@@ -12,21 +12,22 @@ import pandas as pd
 
 __all__ = ["HIGH_VALUE", "LOW_VALUE", "clean_cgm"]
 
-# The sensor reports 40 to 400. Tandem's own export, and tconnectsync, write a
-# reading above or below that range as 401 or 39.
-SENSOR_MIN = 40
-SENSOR_MAX = 400
-LOW_VALUE = 39
-HIGH_VALUE = 401
+# Dexcom's reporting range. A reading outside it counts as the nearest end.
+SENSOR_MIN = 40.0
+SENSOR_MAX = 400.0
 
 
 def clean_cgm(
-    cgm: pd.DataFrame, *, near_duplicate_seconds: int = 60
+    cgm: pd.DataFrame,
+    *,
+    near_duplicate_seconds: float = 150,
+    sensor_low: float = SENSOR_MIN,
+    sensor_high: float = SENSOR_MAX,
 ) -> pd.DataFrame:
     """Return usable readings, sorted by time, with a numeric ``bg_mgdl``.
 
-    * status ``high``, or a value over 400, becomes 401
-    * status ``low``, or a value from 1 to 39, becomes 39
+    * status ``high``, or a value over ``sensor_high``, becomes ``sensor_high``
+    * status ``low``, or a value from 1 up to ``sensor_low``, becomes ``sensor_low``
     * status ``do_not_show`` is excluded
     * a zero with no status is excluded: it stands for a high or a low and
       nothing in the row says which
@@ -45,11 +46,9 @@ def clean_cgm(
         if "glucose_status" in out.columns
         else pd.Series(None, index=out.index, dtype="object")
     )
-    value = raw.where(raw > 0)
-    value = value.mask(raw.between(1, SENSOR_MIN - 1), float(LOW_VALUE))
-    value = value.mask(raw > SENSOR_MAX, float(HIGH_VALUE))
-    value = value.mask(status == "low", float(LOW_VALUE))
-    value = value.mask(status == "high", float(HIGH_VALUE))
+    value = raw.where(raw > 0).clip(sensor_low, sensor_high)
+    value = value.mask(status == "low", sensor_low)
+    value = value.mask(status == "high", sensor_high)
     value = value.mask(status == "do_not_show")
 
     out["bg_mgdl_raw"] = out["bg_mgdl"]
