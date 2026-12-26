@@ -7,6 +7,7 @@ import dataclasses
 import numpy as np
 import pandas as pd
 
+from core.cgm_quality import clean_cgm as clean_rows
 from core.metrics.settings import MetricSettings
 
 GRID_MINUTES = 5
@@ -42,46 +43,24 @@ def clean_cgm(
     if cgm is None or cgm.empty or not {"timestamp", "bg_mgdl"} <= set(cgm.columns):
         return _empty(), CleaningCounts()
 
-    bg = pd.to_numeric(cgm["bg_mgdl"], errors="coerce").to_numpy(dtype=float)
-    ts = pd.to_datetime(cgm["timestamp"], utc=True).dt.as_unit("ns")
-    backfilled = (
-        cgm["backfilled"].eq(True).to_numpy()
-        if "backfilled" in cgm.columns
-        else np.zeros(len(cgm), dtype=bool)
+    # The rule itself lives in core.cgm_quality, shared by every reader.
+    rows = cgm.assign(
+        timestamp=pd.to_datetime(cgm["timestamp"], utc=True).dt.as_unit("ns")
+    ).dropna(subset=["timestamp"])
+    limits = {"sensor_low": settings.sensor_low, "sensor_high": settings.sensor_high}
+    usable = clean_rows(rows, near_duplicate_seconds=0, **limits)
+    kept = clean_rows(
+        rows, near_duplicate_seconds=settings.duplicate_window_seconds, **limits
     )
-    valid = (bg > 0) & ts.notna().to_numpy()  # NaN > 0 is False
-    frame = pd.DataFrame(
-        {"ts": ts.to_numpy()[valid], "bg": bg[valid], "backfilled": backfilled[valid]}
-    )
-    frame["ts"] = pd.to_datetime(frame["ts"], utc=True)
-    low = int((frame["bg"] < settings.sensor_low).sum())
-    high = int((frame["bg"] > settings.sensor_high).sum())
-    frame["bg"] = frame["bg"].clip(settings.sensor_low, settings.sensor_high)
-    frame = frame.sort_values(["ts", "backfilled"], kind="stable").reset_index(drop=True)
-
-    keep = _deduplicate(
-        frame["ts"].astype("int64").to_numpy(),
-        frame["backfilled"].to_numpy(),
-        int(settings.duplicate_window_seconds * 1e9),
-    )
-    out = frame.loc[keep, ["ts", "bg"]].reset_index(drop=True)
+    raw = pd.to_numeric(usable["bg_mgdl_raw"], errors="coerce")
+    out = pd.DataFrame({"ts": kept["timestamp"], "bg": kept["bg_mgdl"].astype(float)})
     return out, CleaningCounts(
         raw_rows=len(cgm),
-        no_reading_dropped=int((~valid).sum()),
-        clipped_low=low,
-        clipped_high=high,
-        duplicates_dropped=len(frame) - len(out),
+        no_reading_dropped=len(cgm) - len(usable),
+        clipped_low=int(((raw < settings.sensor_low) & (raw > 0)).sum()),
+        clipped_high=int((raw > settings.sensor_high).sum()),
+        duplicates_dropped=len(usable) - len(kept),
     )
-
-
-def _deduplicate(ns: np.ndarray, backfilled: np.ndarray, window_ns: int) -> list[int]:
-    kept: list[int] = []
-    for i, t in enumerate(ns.tolist()):
-        if not kept or t - ns[kept[-1]] >= window_ns:
-            kept.append(i)
-        elif backfilled[kept[-1]] and not backfilled[i]:
-            kept[-1] = i
-    return kept
 
 
 def to_grid(

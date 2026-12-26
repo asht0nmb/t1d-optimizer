@@ -27,6 +27,7 @@ class MetricSettings:
     meal_baseline_max_age_minutes: float = 15.0
     meal_min_coverage_pct: float = 70.0
     meal_min_count: int = 5
+    compare_min_days: int = 7
 
     @classmethod
     def from_config(cls, config: Any) -> MetricSettings:

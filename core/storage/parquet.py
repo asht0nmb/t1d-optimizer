@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from core.schema import get_spec
+from core.schema import TABLES, get_spec
 from core.storage.memory import _require_tz_aware
 from core.storage.records import (
     AlertInsertResult,
@@ -37,6 +37,7 @@ from core.storage.records import (
     DetectionResult,
     FetchState,
     UpsertResult,
+    check_replacement,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,36 +51,12 @@ def _isna(value: object) -> bool:
         return False
 
 
-# Logical-name → parquet filename. Kept identical to the names that
-# used to live in ``ingestion.storage.PARQUET_FILES`` so the on-disk
-# layout doesn't change. Re-exported from ``ingestion.storage`` for
-# backward compatibility.
-PARQUET_FILES: dict[str, str] = {
-    "cgm": "cgm.parquet",
-    "bolus": "bolus.parquet",
-    "requests": "requests.parquet",
-    "basal": "basal.parquet",
-    "suspension": "suspension.parquet",
-    "events": "events.parquet",
-    "alarms": "alarms.parquet",
-    "site_issues": "site_issues.parquet",
-    "cgm_gaps": "cgm_gaps.parquet",
-}
+# Logical name → parquet filename. Re-exported from ``ingestion.storage``.
+PARQUET_FILES: dict[str, str] = {name: f"{name}.parquet" for name in TABLES}
 
-# Dedup keys per logical table; ORDER matters because the first key is
-# the column we sort by after dedup (matches the legacy behavior).
-# Kept identical to ``ingestion.storage.DEDUP_KEYS`` and re-exported
-# for backward compatibility.
+# Columns that identify a row, from the schema registry.
 DEDUP_KEYS: dict[str, list[str]] = {
-    "cgm": ["seqnum", "pump_serial"],
-    "bolus": ["bolus_id", "pump_serial"],
-    "requests": ["bolus_id", "pump_serial"],
-    "basal": ["timestamp", "pump_serial"],
-    "suspension": ["suspend_timestamp", "pump_serial"],
-    "events": ["pump_serial", "seqnum"],
-    "alarms": ["seqnum", "pump_serial"],
-    "site_issues": ["first_occlusion_ts", "pump_serial"],
-    "cgm_gaps": ["start_ts", "pump_serial"],
+    name: list(spec.primary_key) for name, spec in TABLES.items()
 }
 
 # Sidecar filenames (relative to root).
@@ -186,10 +163,7 @@ class ParquetStorage:
         dedup_cols = DEDUP_KEYS[name]
         combined = combined.drop_duplicates(subset=dedup_cols, keep="first")
 
-        # Sort by the first dedup key (legacy parity); falls back to the
-        # spec's time column for the new tables that aren't in DEDUP_KEYS.
-        sort_col = dedup_cols[0] if dedup_cols else spec.time_column
-        combined = combined.sort_values(sort_col).reset_index(drop=True)
+        combined = combined.sort_values(spec.time_column, kind="stable").reset_index(drop=True)
 
         combined.to_parquet(path, index=False)
         logger.info(
@@ -244,6 +218,29 @@ class ParquetStorage:
         # the table disappear.
         kept.to_parquet(path, index=False)
         return deleted
+
+    def replace_pump_rows(
+        self, name: str, pump_serial: str, df: pd.DataFrame
+    ) -> int:
+        spec = get_spec(name)
+        check_replacement(name, pump_serial, df, spec.primary_key)
+        path = self._table_path(name)
+        parts = [df]
+        if path.exists():
+            old = pd.read_parquet(path)
+            if not old.empty:
+                parts.insert(0, old[old["pump_serial"] != pump_serial])
+        kept = [p for p in parts if not p.empty]
+        out = (
+            pd.concat(kept, ignore_index=True)
+            .sort_values(spec.time_column, kind="stable").reset_index(drop=True)
+            if kept else parts[0].iloc[:0]
+        )
+        self.root.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".part")
+        out.to_parquet(partial, index=False)
+        partial.replace(path)
+        return len(df)
 
     # ── fetch state ─────────────────────────────────────────────────
 

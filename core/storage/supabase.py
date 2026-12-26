@@ -76,6 +76,7 @@ from core.storage.records import (
     DetectionResult,
     FetchState,
     UpsertResult,
+    check_replacement,
 )
 
 # All known metadata tables. ``clean_all`` truncates these plus every
@@ -384,6 +385,37 @@ class SupabaseStorage:
             deleted = cur.rowcount
         self._conn.commit()
         return int(deleted)
+
+    def replace_pump_rows(
+        self, name: str, pump_serial: str, df: pd.DataFrame, *, chunk_size: int = 1000
+    ) -> int:
+        spec = get_spec(name)
+        check_replacement(name, pump_serial, df, spec.primary_key)
+        columns = COLUMN_SPECS[name]
+        rows = [CONVERTERS[name](rec) for rec in df.to_dict(orient="records")]
+        # The sync connection autocommits, which would expose the table
+        # between the delete and the insert.
+        autocommit = self._conn.autocommit
+        if autocommit:
+            self._conn.autocommit = False
+        try:
+            with self._conn.cursor() as cur:
+                cur.execute(f"DELETE FROM {name} WHERE pump_serial = %s", (pump_serial,))
+                if rows:
+                    execute_values(
+                        cur,
+                        f"INSERT INTO {name} ({', '.join(columns)}) VALUES %s",
+                        rows,
+                        page_size=chunk_size,
+                    )
+            self._conn.commit()
+        except Exception:
+            self._conn.rollback()
+            raise
+        finally:
+            if autocommit:
+                self._conn.autocommit = True
+        return len(rows)
 
     # ── fetch state ─────────────────────────────────────────────────
 

@@ -16,7 +16,8 @@ The existing daily total held each basal rate until the next record. A few non-z
 
 - Each pump's records are taken in time order. A rate runs until the next record or for `basal_max_hold_minutes`, whichever comes first. Time after that is unknown.
 - A record marked suspended runs until the next record, since it adds no insulin.
-- Time inside a closed suspension is removed from delivery. Suspensions with no resume time are ignored, because stale open ones are a known data fault.
+- Time inside a suspension is removed from delivery. One with no resume time ends at the pump's next command above zero, because stale open ones are a known data fault. If there is none, it runs to the end of the window.
+- The calculation itself is `core.insulin_delivery.basal_segments`, shared with the data layer.
 - Records are split at local midnight.
 - Bolus units are what was delivered, on the day the bolus completed.
 - Automatic correction units come from boluses whose request is marked `auto`.
