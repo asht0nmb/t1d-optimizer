@@ -1,6 +1,7 @@
 """T1D Engine entry point."""
 
 import argparse
+import datetime
 import logging
 import sys
 
@@ -54,6 +55,18 @@ def main():
         help="Diagnose pipeline health (version, parquet presence, stacking)",
     )
 
+    metrics_parser = sub.add_parser("metrics", help="Print the metric suite for a period")
+    metrics_parser.add_argument("--days", type=int, default=14, help="Length of the period (default 14)")
+    metrics_parser.add_argument(
+        "--end", type=datetime.date.fromisoformat, help="Last day (default: last full day stored)"
+    )
+    metrics_parser.add_argument(
+        "--compare", action="store_true", help="Also compare with the period just before"
+    )
+    metrics_parser.add_argument(
+        "--explain", action="store_true", help="Say what each metric means"
+    )
+
     sub.add_parser(
         "dashboard",
         help="Launch the local Streamlit dashboard (apps/local)",
@@ -92,6 +105,20 @@ def main():
     elif args.command == "doctor":
         from scripts.doctor import doctor
         doctor()
+
+    elif args.command == "metrics":
+        from core.storage import ParquetStorage
+        from detection.config import load_config
+        from scripts.metrics_report import build, render
+
+        try:
+            suite, comparison = build(
+                ParquetStorage(root="data/processed"), load_config(),
+                end=args.end, days=args.days, compare=args.compare,
+            )
+        except ValueError as e:
+            sys.exit(f"metrics: {e}")
+        print(render(suite, comparison, explain=args.explain))
 
     elif args.command == "dashboard":
         import subprocess

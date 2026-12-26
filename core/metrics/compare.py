@@ -208,14 +208,15 @@ def _influence(formula, days: pd.DataFrame) -> tuple[float, np.ndarray]:
 def _difference(a, b, *, change: float | None = None):
     """``(change, low, high, p)`` for two ``(pseudo-values, dates)`` pairs.
 
-    ``p`` is ``None`` when nothing varies and yet the values differ.
+    When nothing varies there is no interval, and ``p`` is 1 for equal values
+    and ``None`` for different ones.
     """
     if change is None:
         change = float(np.mean(b[0]) - np.mean(a[0]))
     (var_a, df_a), (var_b, df_b) = _mean_variance(*a), _mean_variance(*b)
     variance = var_a + var_b
     if math.sqrt(variance) < 1e-9 * max(1.0, abs(np.mean(a[0])), abs(np.mean(b[0]))):
-        return (0.0, 0.0, 0.0, 1.0) if abs(change) < 1e-9 else (change, None, None, None)
+        return change, None, None, 1.0 if abs(change) < 1e-9 else None
     df = variance**2 / (var_a**2 / df_a + var_b**2 / df_b)
     half = _t_quantile(1 - _ALPHA / 2, df) * math.sqrt(variance)
     return change, change - half, change + half, _t_p_value(change / math.sqrt(variance), df)
