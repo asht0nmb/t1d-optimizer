@@ -177,7 +177,7 @@ def _check_block_high(ctx: _Context, block: str) -> Candidate | Skip:
     n = len(both)
     src, how = "cgm", f"median across days of the share of readings above {cfg.high:.0f} mg/dL"
     facts = [
-        ctx.fact(f"{block}_high_share", f"Typical share of the {block} above range",
+        ctx.fact(f"{block}_high_share", f"Typical share of the {block} hours above range",
                  both["in"].median(), "%", n, "days", src, how, (block,)),
         ctx.fact("rest_high_share", "Typical share of the rest of the day above range",
                  both["out"].median(), "%", n, "days", src, how, ("rest of the day", "other hours")),

@@ -16,6 +16,8 @@ from core.metrics.windows import window_bounds
 
 # CGM sensors report 40 to 400 mg/dL. Zeros are sentinels in the stored data.
 _BG_MIN, _BG_MAX = 40, 400
+# What a reading marked beyond the sensor's range counts as (schema v5).
+_BEYOND = {"high": 401, "low": 39}
 _NAMES = ("cgm", "requests", "bolus", "suspension", "events", "pump_settings")
 _TIME = {"suspension": "suspend_timestamp", "pump_settings": "captured_at"}
 _SETTING_COLUMNS = {
@@ -94,6 +96,10 @@ def _grid(cgm: pd.DataFrame, tz: str) -> tuple[pd.Series, int]:
         return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz=tz)), 0
     bg = pd.to_numeric(cgm["bg_mgdl"], errors="coerce")
     ok = bg.between(_BG_MIN, _BG_MAX)
+    if "glucose_status" in cgm.columns:
+        status = cgm["glucose_status"]
+        bg = bg.where(~status.isin(list(_BEYOND)), status.map(_BEYOND))
+        ok = (ok | status.isin(list(_BEYOND))) & (status != "do_not_show")
     # Floor in UTC: flooring local time is ambiguous in the repeated DST hour.
     slot = pd.to_datetime(cgm.loc[ok, "timestamp"], utc=True).dt.floor("5min")
     series = bg[ok].astype(float).groupby(slot.to_numpy()).median()

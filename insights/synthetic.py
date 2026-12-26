@@ -26,7 +26,7 @@ PLANTED: dict[str, tuple[str, tuple[float, ...]]] = {
     "late_bolus": ("late_bolus", (25, 40, 60)),                 # extra mg/dL at the peak
     "weekend_highs": ("weekend", (20, 35, 50)),                 # mg/dL added all weekend
 }
-NULLS = ("steady", "noisy", "noisy_spaced")
+NULLS = ("steady", "noisy", "noisy_spaced", "noisy_high")
 
 
 def patient(
@@ -45,8 +45,11 @@ def patient(
     dates = time.date
     minute = time.hour.to_numpy() * 60 + time.minute.to_numpy()
 
+    # "noisy_high" is above range about half the time at every hour, so size
+    # thresholds pass everywhere and only the chance test can hold a finding back.
+    flat = scenario == "noisy_high"
     noise_sd, day_sd = (14, 22) if noisy else (7, 8)
-    bg = np.full(len(time), 140.0 if noisy else 125.0)
+    bg = np.full(len(time), 180.0 if flat else 140.0 if noisy else 125.0)
     bg += _ar1(rng, len(time), noise_sd)
     meals = []
     for d in pd.unique(dates):
@@ -57,7 +60,7 @@ def patient(
             plan.append((895, "second"))
         for base, name in plan:
             at = int(base + rng.normal(0, 12))
-            rise, tail = rng.normal(35 if noisy else 60, 12), 0.0
+            rise, tail = rng.normal(35 if noisy else 60, 12) * (not flat), 0.0
             if scenario == "meal_spacing":
                 rise = rng.normal(85, 12)
                 tail = size if name == "second" else 0.0
@@ -68,7 +71,7 @@ def patient(
                 # Eaten first, bolused 25 minutes later.
                 rise += size + 20
                 bolus_at = at + 25
-            bg[today] += max(rise, 5) * _meal_curve(minute[today] - at, tail)
+            bg[today] += max(rise, 0) * _meal_curve(minute[today] - at, tail)
             meals.append((pd.Timestamp(d, tz=TZ) + pd.Timedelta(minutes=bolus_at),
                           int(np.clip(rng.normal(50, 12), 15, 100))))
         weekend = d.weekday() >= 5
