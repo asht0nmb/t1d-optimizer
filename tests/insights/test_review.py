@@ -274,3 +274,23 @@ def test_answer_groups_entries_that_share_a_reason():
         "A finding.\n\nHighs overnight; Highs at midday: Nothing consistent.\n\n"
         "Weekends: Too few days."
     )
+
+
+def test_day_with_the_clock_set_back_is_noted_and_its_meals_are_not_compared(review, frames):
+    basal = frames["basal"]
+    at = basal["timestamp"].dt.tz_convert("America/Los_Angeles")
+    again = basal[(at.dt.date == END) & at.dt.hour.between(9, 11)]
+    changed = {**frames, "basal": pd.concat([basal, again], ignore_index=True)}
+
+    def meals_compared(doc):
+        return next((s["reason"] for s in (*doc["not_enough_data"], *doc["findings"])
+                     if s["id"] == "meal_block.evening"), None)
+
+    assert not [n for n in review().to_dict()["data_quality"]["notes"] if "clock" in n]
+    # Every day set back leaves no meals to compare.
+    all_twice = {**frames, "basal": pd.concat([basal, basal], ignore_index=True)}
+    doc = review(source=changed).to_dict()
+    assert "The pump's clock was set back on 1 of 28 days. Meals on those days were not compared." in (
+        doc["data_quality"]["notes"])
+    assert meals_compared(doc) is None
+    assert meals_compared(review(source=all_twice).to_dict()).endswith("this period has 0.")

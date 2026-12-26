@@ -72,6 +72,11 @@ def quality(frames: Frames, suite: MetricSuite, days: int, cfg: InsightsConfig) 
         )
     if q["days_with_two_pumps"]:
         notes.append(f"{q['days_with_two_pumps']} days have readings from two pumps.")
+    if q["days_with_repeated_hours"]:
+        notes.append(
+            f"The pump's clock was set back on {q['days_with_repeated_hours']} of {days} days. "
+            "Meals on those days were not compared."
+        )
     if frames.raw["requests"].empty:
         notes.append("There are no carb entries, so meal patterns could not be checked.")
     if settings(frames) is None:

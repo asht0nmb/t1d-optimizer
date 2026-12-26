@@ -84,9 +84,14 @@ class PatternResult:
 def find_patterns(
     frames: Frames, cfg: InsightsConfig, *, window: str,
     metric_settings: MetricSettings = MetricSettings(),
+    no_meal_days: frozenset[dt.date] = frozenset(),
 ) -> PatternResult:
-    """Run every check and keep the patterns that pass."""
-    ctx = _Context(frames, cfg, window, metric_settings)
+    """Run every check and keep the patterns that pass.
+
+    Meals on ``no_meal_days`` are not compared. Those are days when the pump's
+    clock was set back, so the order and spacing of meals can't be known.
+    """
+    ctx = _Context(frames, cfg, window, metric_settings, no_meal_days)
     results: list[Candidate | Skip] = []
     for block in cfg.blocks:
         results.append(_check_block_high(ctx, block))
@@ -120,7 +125,10 @@ def find_patterns(
 
 
 class _Context:
-    def __init__(self, frames: Frames, cfg: InsightsConfig, window: str, metrics: MetricSettings):
+    def __init__(
+        self, frames: Frames, cfg: InsightsConfig, window: str, metrics: MetricSettings,
+        no_meal_days: frozenset[dt.date],
+    ):
         self.cfg, self.window = cfg, window
         self.meal_window = metrics.meal_window_minutes
         self.lows = episodes.low_episodes(frames, cfg, metrics)
@@ -130,6 +138,7 @@ class _Context:
         meals = episodes.meals(frames, cfg, metrics)
         if len(meals):
             meals = meals[meals["meal_start"].between(frames.since, frames.until, "left")]
+            meals = meals[[t.date() not in no_meal_days for t in meals["meal_start"]]]
         self.meals = meals
         g = pd.DataFrame({"bg": frames.glucose})
         g["date"] = g.index.date
