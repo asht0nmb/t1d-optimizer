@@ -325,6 +325,12 @@ class TestDailyFeatures:
         assert f["time_above_180"] == 0.0
         assert f["time_above_250"] == 0.0
 
+    def test_zero_readings_are_not_glucose(self, default_config):
+        frames = _empty_frames_with(cgm=_mixed_day_cgm({0: 100, 150: 188}))
+        feats = daily_features(frames, DATE, default_config)
+        assert feats["mean_bg"] == 150
+        assert feats["time_below_70"] == 0
+
     def test_above_180_and_250_split(self, default_config):
         # 100 at 200 (above 180, <=250), 80 at 220 (above 180, <=250),
         # 60 at 260 (>250), 48 at 150 (in range).

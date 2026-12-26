@@ -29,6 +29,22 @@ anomaly_detection:
   # sooner, raise it to require longer sustained flatness.
   flatline_consecutive_intervals: 12
 
+# Metric suite (core/metrics). Reasons for each value: docs/decisions/0200 to 0207.
+metrics:
+  sensor_low: 40                      # readings below this count as this
+  sensor_high: 400                    # readings above this count as this
+  duplicate_window_seconds: 150       # two readings closer than this are one
+  interpolate_max_gap_minutes: 15     # longer CGM gaps are never filled
+  day_min_coverage_pct: 70            # CGM needed for a day to count in daily averages
+  agp_min_days_per_bin: 5             # fewer days than this marks an AGP bin as sparse
+  basal_max_hold_minutes: 15          # a basal rate with no newer record counts this long
+  insulin_day_min_known_pct: 95       # basal record needed for a day to count
+  meal_merge_minutes: 30              # carb entries this close are one meal
+  meal_window_minutes: 180            # how long after a meal the response is read
+  meal_baseline_max_age_minutes: 15   # oldest reading usable as the starting glucose
+  meal_min_coverage_pct: 70           # CGM needed after a meal
+  meal_min_count: 5                   # meals needed before a summary is shown
+
 site_change_detection:
   # Minutes after a BatteryShutdownAlarm during which a logged site_change is
   # presumed to be a firmware-forced cartridge/tubing refill, not a real site
