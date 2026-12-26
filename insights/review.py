@@ -83,7 +83,8 @@ def build_review(
     active = context.settings(frames)
     result = (
         patterns.find_patterns(
-            frames, cfg, window=window, metric_settings=metric_settings
+            frames, cfg, window=window, metric_settings=metric_settings,
+            no_meal_days=frozenset(suite.daily.loc[suite.daily["repeated_minutes"] > 0, "date"]),
         )
         if data_quality["usable"]
         else patterns.PatternResult([], [], [], 0)
