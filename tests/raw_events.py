@@ -88,3 +88,17 @@ def day_of_raw_events() -> tuple[list[dict], list[dict]]:
     changes = [raw(13, 0, at(-60), timePrior=6 * 3_600_000, timeAfter=7 * 3_600_000,
                    rawRTCTime=0)]
     return events, changes
+
+
+def at_minutes(minutes: float, day: datetime = DAY) -> datetime:
+    """Wall time ``minutes`` after 08:00 on ``day``."""
+    return day + timedelta(hours=8, minutes=minutes)
+
+
+def build(events: list[dict], changes: list[dict] | None = None,
+          serial: str = "TEST1234") -> dict:
+    """Every table built from synthetic raw events, labelled with the home zone."""
+    from ingestion.builders import build_all
+    from ingestion.raw_log import clock_changes, parse_events
+
+    return build_all(parse_events(events), serial, CONFIG, clock_changes(changes or []))
