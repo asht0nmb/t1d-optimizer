@@ -11,6 +11,7 @@ class ModelConfig:
     base_url: str = ""
     name: str = ""
     timeout_seconds: float = 300.0
+    reword_findings: bool = False
     allow_personal_data_off_device: bool = False
 
 
@@ -42,12 +43,11 @@ class InsightsConfig:
         """Build from an ``AppConfig``. Raises on a missing or unknown key."""
         block = dict(app.raw["insights"])
         model = ModelConfig(**(block.pop("model", None) or {}))
-        # A quoted "false" in YAML is a truthy string, and this flag is the
-        # switch that lets health data leave the machine.
-        if not isinstance(model.allow_personal_data_off_device, bool):
-            raise ValueError(
-                "insights.model.allow_personal_data_off_device: must be true or false"
-            )
+        # A quoted "false" in YAML is a truthy string, and one of these flags
+        # is the switch that lets health data leave the machine.
+        for key in ("allow_personal_data_off_device", "reword_findings"):
+            if not isinstance(getattr(model, key), bool):
+                raise ValueError(f"insights.model.{key}: must be true or false")
         blocks = {k: (int(a), int(b)) for k, (a, b) in block.pop("blocks").items()}
         hours = sorted(h for a, b in blocks.values() for h in range(a, b))
         if hours != list(range(24)):

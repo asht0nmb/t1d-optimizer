@@ -177,5 +177,8 @@ insights:
     base_url: ""                   # OpenAI-compatible server, e.g. http://127.0.0.1:8080/v1; empty = no model
     name: ""
     timeout_seconds: 300
+    # false: findings are shown in the sentences code wrote, and the model only
+    # matches questions to findings. true: the model also rewords findings.
+    reword_findings: false
     # Personal data goes only to a model on this machine unless the owner sets this to true.
     allow_personal_data_off_device: false

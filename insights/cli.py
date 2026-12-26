@@ -38,7 +38,8 @@ def review(args) -> int:
     client = _client(cfg, args.no_model)
     try:
         document = build_review(
-            source, config=config, end_date=end, days=args.days, origin=origin, client=client
+            source, config=config, end_date=end, days=args.days, origin=origin,
+            client=client if cfg.model.reword_findings else None,
         ).to_dict()
         if args.ask:
             answer = ask.ask(document, args.ask, client=client, model_config=cfg.model)

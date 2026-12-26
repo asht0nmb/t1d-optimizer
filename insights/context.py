@@ -64,7 +64,10 @@ def quality(frames: Frames, suite: MetricSuite, days: int, cfg: InsightsConfig) 
     if covered < days:
         notes.append(f"{days - covered} of {days} days have no CGM readings.")
     if counts.no_reading_dropped:
-        notes.append(f"{counts.no_reading_dropped} CGM rows held no glucose value and were left out.")
+        notes.append(
+            f"{counts.no_reading_dropped} CGM rows held no usable value and were left out. Some may "
+            "have been readings past the sensor's range, so highs and lows can be understated."
+        )
     if q["days_with_two_pumps"]:
         notes.append(f"{q['days_with_two_pumps']} days have readings from two pumps.")
     if frames.raw["requests"].empty:

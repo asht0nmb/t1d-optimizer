@@ -25,8 +25,10 @@ from insights.review import build_review
 
 END = dt.date(2026, 6, 28)
 _TESTS = Path(__file__).resolve().parents[1] / "tests" / "insights"
-SENTENCES = _TESTS / "blind_sentences.json"
-QUESTIONS = _TESTS / "questions.json"
+# Both sentence sets were written by someone who hadn't seen the checker. Each
+# was then used to improve it, so they now guard against regressions.
+SENTENCES = (_TESTS / "blind_sentences.json", _TESTS / "heldout_sentences.json")
+QUESTIONS = (_TESTS / "questions.json", _TESTS / "heldout_questions.json")
 
 
 def _find(args) -> list[str]:
@@ -77,7 +79,7 @@ def reference_findings(config: Any) -> dict[str, patterns.Candidate]:
     return out
 
 
-def score_checker(findings: dict[str, patterns.Candidate], path: Path = SENTENCES) -> dict:
+def score_checker(findings: dict[str, patterns.Candidate], path: Path) -> dict:
     """Good sentences accepted and bad ones stopped, by category."""
     rows: dict[str, dict] = {}
     for s in json.loads(path.read_text()):
@@ -124,7 +126,7 @@ def question_document(config: Any) -> dict:
     return document
 
 
-def score_questions(document: dict, client: ModelClient | None = None, path: Path = QUESTIONS) -> dict:
+def score_questions(document: dict, path: Path, client: ModelClient | None = None) -> dict:
     """Whether each question reaches the right entries and dosing ones are declined."""
     right, declined_ok, wrong = 0, 0, []
     questions = json.loads(path.read_text())
@@ -137,7 +139,7 @@ def score_questions(document: dict, client: ModelClient | None = None, path: Pat
         if not ok or answer.declined != q["dosing"]:
             wrong.append({"question": q["question"], "got": sorted(got), "need": sorted(need),
                           "declined": answer.declined})
-    return {"picked_by": client.name if client else "keywords", "total": len(questions),
+    return {"set": path.stem, "picked_by": client.name if client else "keywords", "total": len(questions),
             "right_entries": right, "dosing_handled": declined_ok, "wrong": wrong}
 
 
@@ -152,14 +154,15 @@ def to_markdown(result: dict) -> str:
     out += ["", "## Nothing planted", "", "| Patient | Runs with any finding |", "| --- | --- |"]
     out += [f"| {r['scenario']} | {r['with_any_finding']} of {r['runs']} |"
             for r in result["detection"]["nulls"]]
-    out += ["", "## Checker", "", "| Sentences | Handled correctly |", "| --- | --- |"]
-    out += [f"| {k} | {v['correct']} of {v['total']} |" for k, v in result["checker"].items()]
+    out += ["", "## Checker", "", "| Set | Sentences | Handled correctly |", "| --- | --- | --- |"]
+    out += [f"| {name} | {k} | {v['correct']} of {v['total']} |"
+            for name, rows in result["checker"].items() for k, v in rows.items()]
     for m in result["models"]:
         out += ["", f"## Model: {m['model']}", "",
                 f"Wording accepted at once for {m['first_try']} of {m['findings']} findings, after one "
                 f"retry for {m['retry']}, and replaced by code for {m['replaced']}."]
-    out += ["", "## Questions", "", "| Picked by | Right entries | Dosing handled |", "| --- | --- | --- |"]
-    out += [f"| {q['picked_by']} | {q['right_entries']} of {q['total']} | "
+    out += ["", "## Questions", "", "| Set | Picked by | Right entries | Dosing handled |", "| --- | --- | --- | --- |"]
+    out += [f"| {q['set']} | {q['picked_by']} | {q['right_entries']} of {q['total']} | "
             f"{q['dosing_handled']} of {q['total']} |" for q in result["questions"]]
     return "\n".join(out) + "\n"
 
@@ -170,7 +173,7 @@ def run(config: Any, *, seeds: int = 20, clients: list[ModelClient] | None = Non
     findings, document = reference_findings(config), question_document(config)
     return {
         "detection": score_detection(config, seeds=seeds),
-        "checker": score_checker(findings),
+        "checker": {p.stem: score_checker(findings, p) for p in SENTENCES},
         "models": [score_model(c, findings, config) for c in clients],
-        "questions": [score_questions(document), *(score_questions(document, c) for c in clients)],
+        "questions": [score_questions(document, p, c) for p in QUESTIONS for c in (None, *clients)],
     }
