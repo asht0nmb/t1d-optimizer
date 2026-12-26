@@ -6,7 +6,7 @@
 export type BandKey = "tbr2" | "tbr1" | "tir" | "tar1" | "tar2";
 export type Bands = Record<BandKey, number>;
 export type Purpose = "meal" | "correction" | "automatic" | "unknown";
-export type GapCause = "no_signal" | "pump_off" | "sensor_change" | "unexplained" | "after_data";
+export type GapCause = "no_signal" | "pump_off" | "sensor_change" | "unexplained" | "clock_change" | "after_data";
 
 export interface Span {
   from: number;
@@ -24,9 +24,11 @@ export interface Bolus {
   minute: number;
   units: number;
   purpose: Purpose;
-  carbs: number;
+  /** Null when no request matches the bolus. */
+  carbs: number | null;
   food: number | null;
   correction: number | null;
+  /** Units the user added or took away. 0 is no change, null is not known. */
   override: number | null;
   iob: number | null;
   carb_ratio: number | null;
@@ -48,13 +50,15 @@ export interface ReviewDay {
   bands: Bands | null;
   cgm: Reading[];
   gaps: Gap[];
+  /** Minutes without readings in gaps too short to draw. */
+  short_gaps: number;
   suspensions: Suspension[];
   boluses: Bolus[];
   basal: BasalStep[];
-  /** Null means the pump recorded nothing that day, which is not zero. */
+  /** Null means the log does not cover that day, which is not zero. */
   insulin: Record<Purpose | "basal", number | null>;
   carbs: number | null;
-  /** Pumps that recorded readings this day. Two can count data twice. */
+  /** Pumps that logged readings or basal this day. */
   pumps: number;
   alarms: { minute: number; name: string; category: string }[];
   changes: { minute: number; kind: string }[];
@@ -167,7 +171,16 @@ export interface FindingsDoc {
   origin: string;
   facts: Record<string, Fact>;
   findings: Finding[];
-  not_enough_data: { id: string; reason: string }[];
+  not_enough_data: { id: string; title?: string; reason: string }[];
+  /** Judged, and not consistent enough to report. Absent in older files. */
+  checked_not_reported?: { id: string; title: string; reason: string }[];
+  /** Movement since the period before, or null when it can't be compared. */
+  changes?: {
+    previous_end: string;
+    days: number;
+    items: { id: string; title: string; text: string; verdict: Change["verdict"] }[];
+    cautions: string[];
+  } | null;
   narrative?: {
     author: string;
     overview: string;

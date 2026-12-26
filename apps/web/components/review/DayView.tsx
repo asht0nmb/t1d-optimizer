@@ -48,7 +48,7 @@ export function DayView({ bundle, date, mark }: { bundle: ReviewBundle; date: st
           <h1 className="text-3xl font-bold sm:text-4xl">{dayLabel(day.date, "long")}</h1>
           <p className="mt-2 text-lg text-muted-foreground">
             {day.bands
-              ? `${pct(day.bands.tir)} in range, between ${day.low} and ${day.high} mg/dL. ${pct(day.coverage_pct)} of readings present.`
+              ? `${pct(day.bands.tir)} in range, between ${day.low} and ${day.high} mg/dL. ${pct(day.coverage_pct)} of readings present.${day.short_gaps >= 60 ? ` Gaps too short to draw add up to ${duration(day.short_gaps)}.` : ""}`
               : "No glucose readings were recorded on this day."}
           </p>
         </div>
@@ -110,7 +110,7 @@ export function DayView({ bundle, date, mark }: { bundle: ReviewBundle; date: st
               {(day.insulin.unknown ?? 0) > 0 ? <Row name="Purpose not recorded" value={units(day.insulin.unknown)} /> : null}
               <Row name={<>All insulin <LabelNote figure="tdd" labels={bundle.labels} /></>} value={units(total)} strong />
             </dl>
-            {day.pumps > 1 ? <p className="mt-3 text-muted-foreground">Two pumps recorded on this day, so readings and insulin may be counted twice.</p> : null}
+            {day.pumps > 1 ? <p className="mt-3 text-muted-foreground">Two pumps recorded on this day. Repeated readings are counted once.{day.insulin.basal === null ? " Their basal records overlap or are incomplete, so basal is not known." : ""} Boluses and carbs logged by both would be counted twice.</p> : null}
           </Panel>
           <Events day={day} bundle={bundle} />
         </aside>
@@ -302,7 +302,7 @@ function DayChart({
           return (
             <g key={`s${i}`}>
               <rect x={x(s.from)} y={basalTop} width={w} height={BASAL} fill="hsl(var(--card))" />
-              <rect x={x(s.from)} y={basalTop} width={w} height={BASAL} fill={hatch.fill} />
+              <rect x={x(s.from)} y={basalTop} width={w} height={BASAL} fill={hatch.dots} />
               {w > 90 ? <text x={x(s.from) + w / 2} y={basalTop + BASAL / 2 + 5} textAnchor="middle" className="chart-note" fontWeight="700" stroke="hsl(var(--card))" strokeWidth="6" paintOrder="stroke">Suspended</text> : null}
             </g>
           );
@@ -336,7 +336,15 @@ function Legend({ day, other }: { day: ReviewDay; other: ReviewDay | null }) {
           Basal programmed
         </li>
       ) : null}
-      {day.gaps.length + day.suspensions.length > 0 ? <li className="flex items-center gap-1.5"><Swatch hatch />No readings, or insulin suspended</li> : null}
+      {day.gaps.length > 0 ? <li className="flex items-center gap-1.5"><Swatch hatch />No readings</li> : null}
+      {day.suspensions.length > 0 ? (
+        <li className="flex items-center gap-1.5">
+          <svg width="16" height="12" aria-hidden="true" className="rounded-sm border border-border">
+            {[4, 11].flatMap((cx) => [3, 9].map((cy) => <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="1.4" fill="hsl(var(--foreground))" fillOpacity="0.55" />))}
+          </svg>
+          Insulin suspended
+        </li>
+      ) : null}
       {day.cgm.some((r) => r[2]) ? (
         <li className="flex items-center gap-1.5">
           <svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="3.5" fill="none" stroke="var(--c-trace)" strokeWidth="1.5" /></svg>
@@ -365,11 +373,11 @@ function BolusDetail({ bolus: b, bundle, onClose }: { bolus: Bolus; bundle: Revi
       <dl className="space-y-2">
         <Row name="Delivered" value={line(b.units)} />
         {b.carbs ? <Row name="Carbs entered" value={`${b.carbs} g`} /> : null}
-        <Row name="For carbs" value={line(b.food)} />
-        <Row name="For high glucose" value={line(b.correction)} />
+        <Row name="Calculated for carbs" value={line(b.food)} />
+        <Row name="Calculated for high glucose" value={line(b.correction)} />
         <Row
           name={<>Changed by hand <LabelNote figure="bolus_split" labels={bundle.labels} /></>}
-          value={b.override === null ? "No" : `${b.override > 0 ? "+" : ""}${b.override.toFixed(2)} units`}
+          value={b.override === null ? "Not known" : b.override === 0 ? "No" : `${b.override > 0 ? "+" : ""}${b.override.toFixed(2)} units`}
         />
         <Row name="Insulin on board" value={line(b.iob)} />
         <Row name="Carb ratio" value={b.carb_ratio === null ? "Not recorded" : `1 unit per ${b.carb_ratio} g`} />
@@ -383,7 +391,7 @@ function Events({ day, bundle }: { day: ReviewDay; bundle: ReviewBundle }) {
   const rows = [
     ...day.alarms.map((a) => ({ minute: a.minute, text: alarmName(a.name) })),
     ...day.changes.map((c) => ({ minute: c.minute, text: "Site change" })),
-    ...day.gaps.map((g) => ({ minute: g.from, text: g.cause === "after_data" ? "The data ends here" : `No readings for ${duration(g.to - g.from)} (${gapName[g.cause].toLowerCase()})` })),
+    ...day.gaps.map((g) => ({ minute: g.from, text: g.cause === "after_data" ? "The data ends here" : g.cause === "clock_change" ? `Pump clock moved ahead ${duration(g.to - g.from)}` : `No readings for ${duration(g.to - g.from)} (${gapName[g.cause].toLowerCase()})` })),
     ...day.suspensions.map((s) => ({
       minute: s.from,
       text: s.open

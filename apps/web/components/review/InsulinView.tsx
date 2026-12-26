@@ -31,7 +31,7 @@ export function InsulinView({ bundle }: { bundle: ReviewBundle }) {
         <div className="max-w-[46rem]">
           <h1 className="text-3xl font-bold sm:text-4xl">Insulin</h1>
           <p className="mt-2 text-lg text-muted-foreground">
-            {average ? `${whole.toFixed(1)} units on an average day, ${dayLabel(w.start)} to ${dayLabel(w.end)}.${average.n_days < w.days ? ` From the ${average.n_days} of ${w.days} days with a complete basal record.` : ""}` : "Basal delivery is not known for this period."}
+            {average ? `${whole.toFixed(1)} units on an average day, ${dayLabel(w.start)} to ${dayLabel(w.end)}.${average.n_days < w.days ? ` From the ${average.n_days} of ${w.days} days with complete insulin records.` : ""}` : "No day in this period has complete insulin records."}
           </p>
         </div>
         <WindowPicker options={options} value={days} onChange={setDays} />
@@ -54,7 +54,7 @@ export function InsulinView({ bundle }: { bundle: ReviewBundle }) {
       <Panel title="Each day" note="Select a day to open it.">
         <Bars days={shown} />
         <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
-          {shown.some((d) => d.insulin.basal === null) ? <li>? Basal not known for that day</li> : null}
+          {shown.some((d) => dayTotal(d) === null) ? <li>? Part of the insulin not known for that day</li> : null}
           {used.map((s) => <li key={s.key} className="flex items-center gap-1.5"><Swatch color={s.color} />{s.name}</li>)}
         </ul>
         <details className="mt-4">
@@ -82,7 +82,7 @@ export function InsulinView({ bundle }: { bundle: ReviewBundle }) {
 
 /** The day's amount in words, saying so when basal is not part of it. */
 function describe(d: ReviewDay): string {
-  if (d.insulin.meal === null) return "no pump records";
+  if (d.insulin.meal === null) return d.insulin.basal === null ? "insulin not known" : `${d.insulin.basal.toFixed(1)} units of basal, boluses not known`;
   return `${sum(d).toFixed(1)} units${d.insulin.basal === null ? " of boluses, basal not known" : ""}`;
 }
 
@@ -122,7 +122,7 @@ function Bars({ days }: { days: ReviewDay[] }) {
                 base += v;
                 return <rect key={s.key} x={cx - bar / 2} y={y1} width={bar} height={Math.max(1, y0 - y1 - 2)} rx="1.5" fill={s.color} pointerEvents="none" />;
               })}
-              {day.insulin.basal === null ? <text x={cx} y={y(base) - 6} textAnchor="middle" className="axis-label" aria-hidden="true">?</text> : null}
+              {dayTotal(day) === null ? <text x={cx} y={y(base) - 6} textAnchor="middle" className="axis-label" aria-hidden="true">?</text> : null}
               {i % every === 0 ? <text x={cx} y={H - 8} textAnchor="middle" className="axis-label">{dayLabel(day.date)}</text> : null}
             </Link>
           );

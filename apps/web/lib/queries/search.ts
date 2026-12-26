@@ -2,6 +2,7 @@ import { queryRows } from "@/lib/queries/db";
 import { loadBgTargets } from "@/lib/config";
 import type { SearchResponse, SearchResultRow } from "@/lib/types/api";
 import { resolveAnchorDay, windowStart } from "@/lib/queries/window-anchor";
+import { cleanCgmSql } from "@/lib/cgm-clean";
 import { dayRangeUtc } from "@/lib/dates";
 
 interface SearchRow {
@@ -68,13 +69,13 @@ export async function searchDays(
     having.length > 0 ? `WHERE ${having.join(" AND ")}` : "";
 
   const sql = `
-    WITH daily AS (
+    WITH ${cleanCgmSql(where.join(" AND "))},
+    daily AS (
       SELECT
         (c.timestamp AT TIME ZONE $3)::date AS day,
         100.0 * AVG(CASE WHEN c.bg_mgdl BETWEEN $1 AND $2 THEN 1.0 ELSE 0.0 END) AS tir_pct,
         SUM(CASE WHEN c.bg_mgdl < $1 THEN 1 ELSE 0 END)::int AS low_count
-      FROM cgm c
-      WHERE ${where.join(" AND ")}
+      FROM clean_cgm c
       GROUP BY 1
     ),
     alarm_daily AS (

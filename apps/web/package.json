@@ -3,11 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "demo": "T1D_DEMO=1 next dev -H 127.0.0.1",
     "build": "next build",
     "preview:file": "node preview/build.mjs",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "lint": "eslint .",
     "test": "vitest run"
   },

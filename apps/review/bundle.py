@@ -101,7 +101,11 @@ class _Clock:
         return t.date().isoformat(), round(t.hour * 60 + t.minute + t.second / 60, 1)
 
     def until(self, value: Any) -> float:
-        """Minute of day for the end of an interval: midnight reads 1440, not 0."""
+        """Minute of day at the end of a stretch: midnight reads 1440, not 0.
+
+        Only for the edge of a day or of a clock change. ``split`` is for any
+        other moment, since half a minute past midnight belongs to the new day.
+        """
         return round(self.split(self.local(value) - pd.Timedelta(minutes=1))[1] + 1, 1)
 
     def midnight(self, day: dt.date) -> pd.Timestamp:
@@ -132,7 +136,8 @@ def _spans_by_day(
         for day, a, b in pieces:
             s, e = max(start, a), min(end, b)
             if e > s:
-                out[day.isoformat()].append({"from": clock.split(s)[1], "to": clock.until(e), **extra})
+                out[day.isoformat()].append({
+                    "from": clock.split(s)[1], "to": clock.until(e) if e == b else clock.split(e)[1], **extra})
     return out
 
 
@@ -145,6 +150,33 @@ def find_gaps(
     limit = pd.Timedelta(minutes=GAP_MIN)
     edges = [start, *ts.tolist(), end]
     return [(a, b) for a, b in zip(edges, edges[1:]) if b - a > limit]
+
+
+def _clock_jumps(period: pd.DataFrame) -> set[pd.Timestamp]:
+    """Readings after which the pump's clock moved ahead while no time was lost."""
+    limit = pd.Timedelta(minutes=GAP_MIN)
+    order = period.sort_values("wall")
+    jumped = (order["wall"].diff() > limit) & (order["ts"].diff().abs() <= limit)
+    return set(order["wall"].shift()[jumped])
+
+
+def _recorded_days(df: pd.DataFrame, column: str, tz: str) -> tuple[str, str] | None:
+    """First and last local day on which a log holds a value in ``column``."""
+    if df.empty or column not in df.columns:
+        return None
+    at = _utc(df.loc[df[column].notna(), "timestamp"]).dropna()
+    if at.empty:
+        return None
+    return tuple(t.tz_convert(tz).date().isoformat() for t in (at.min(), at.max()))
+
+
+def _pumps_by_day(tables: list[pd.DataFrame], tz: str) -> dict[str, int]:
+    """How many pumps logged readings or basal on each local day."""
+    seen = [
+        pd.DataFrame({"day": _utc(df["timestamp"]).dt.tz_convert(tz).dt.date.astype(str), "pump": df["pump_serial"]})
+        for df in tables if not df.empty and "pump_serial" in df.columns
+    ]
+    return pd.concat(seen).groupby("day")["pump"].nunique().to_dict() if seen else {}
 
 
 def basal_steps(
@@ -192,8 +224,8 @@ def _suspension_end(
 ) -> pd.Timestamp | None:
     """When a suspension with no recorded resume must have been over.
 
-    That is the next record of insulin flowing on the same pump, or the last
-    record that pump made. None when the pump has no records to judge by.
+    That is the next record of insulin flowing on any pump, or the last record
+    this pump made if that came first. None when it has no records to judge by.
     """
     start = _utc(pd.Series([row["suspend_timestamp"]]))[0]
     serial = row.get("pump_serial")
@@ -204,14 +236,13 @@ def _suspension_end(
         return df[df["pump_serial"] == serial]
 
     rates, readings = own(basal), own(cgm)
-    if not rates.empty:
-        flowing = rates[(rates["_ts"] > start) & (pd.to_numeric(rates["commanded_rate"], errors="coerce") > 0)]
-        if not flowing.empty:
-            return flowing["_ts"].iloc[0]
-    last = [_utc(df["timestamp"]).max() for df in (rates, readings) if not df.empty]
-    if not last:
+    if rates.empty and readings.empty:
         return None
-    return min(data_end, max(last) + pd.Timedelta(minutes=READING_MIN))
+    flows = pd.Series(dtype="datetime64[ns, UTC]")
+    if not basal.empty:
+        flows = basal.loc[(basal["_ts"] > start) & (pd.to_numeric(basal["commanded_rate"], errors="coerce") > 0), "_ts"]
+    last = [_utc(df["timestamp"]).max() for df in (rates, readings) if not df.empty]
+    return min([data_end, max(last) + pd.Timedelta(minutes=READING_MIN), *flows.iloc[:1]])
 
 
 def _metric_rows(suite: Any) -> list[dict]:
@@ -229,7 +260,7 @@ def _metric_rows(suite: Any) -> list[dict]:
 
 
 def _bands(values: Any) -> dict[str, float | None] | None:
-    out = {band: _num(values[key]) for band, key in _BANDS.items()}
+    out = {band: _num(values[key], 3) for band, key in _BANDS.items()}
     return None if out["tir"] is None else out
 
 
@@ -264,6 +295,18 @@ def _purpose(row: pd.Series) -> str:
     if _first(row, "has_correction") or category == "user_correction_only" or (_opt(row, "correction_insulin") or 0) > 0:
         return "correction"
     return "unknown"
+
+
+def _override(row: pd.Series) -> float | None:
+    """Units the user added or took away: 0 for no change, None when not known."""
+    delta = _opt(row, "override_delta")
+    if delta is not None:
+        return delta
+    flag = _first(row, "is_override")
+    if flag is None:
+        category = _first(row, "bolus_category")
+        flag = None if category in (None, "unknown") else str(category).startswith("override")
+    return 0.0 if flag is not None and not flag else None
 
 
 def _gap_cause(
@@ -315,6 +358,9 @@ def build_bundle(
     tz = config.timezone
     clock = _Clock(tz)
     frames = _frames(source)
+    # A log that has not started or has stopped says nothing about a day.
+    bolus_days = _recorded_days(frames["bolus"], "insulin_units", tz)
+    carb_days = _recorded_days(frames["requests"], "timestamp", tz)
 
     settings = MetricSettings.from_config(config)
     late = pd.Series(dtype="datetime64[ns, UTC]")
@@ -337,12 +383,14 @@ def build_bundle(
 
     # The same cleaning the metrics use, so the chart and the numbers agree.
     clean, _ = clean_cgm(frames["cgm"], settings)
-    period = clean[(clean["ts"] >= start) & (clean["ts"] < end)]
+    # Days and times of day follow the pump's own clock, like every other table
+    # and the daily figures. ``ts`` is true time and only measures elapsed time.
+    period = clean[(clean["wall"] >= start) & (clean["wall"] < end)].sort_values("wall")
     if period.empty:
         raise ValueError(f"no CGM readings between {day_list[0]} and {end_date}")
-    period = period.assign(late=period["ts"].isin(set(late)))
-    data_end = min(end, period["ts"].iloc[-1] + pd.Timedelta(minutes=READING_MIN))
-    local = period["ts"].dt.tz_convert(tz)
+    period = period.assign(late=period["wall"].isin(set(late)))
+    data_end = min(end, period["wall"].iloc[-1] + pd.Timedelta(minutes=READING_MIN))
+    local = period["wall"].dt.tz_convert(tz)
     by_day: dict[str, pd.DataFrame] = {
         str(k): g for k, g in period.assign(
             _minute=(local.dt.hour * 60 + local.dt.minute + local.dt.second / 60).round(1)
@@ -377,8 +425,9 @@ def build_bundle(
         & al["alarm_name"].astype(str).str.replace("_", "").str.lower().str.contains("outofrange"), "_ts"]
     stops = none if ev.empty else _utc(ev.loc[
         (ev["event_type"] == "cgm_session") & ev["event_subtype"].astype(str).str.contains("stop"), "timestamp"])
-    gap_spans = [(a, b, dict(cause=_gap_cause(a, b, shutdowns, stops, signal)))
-                 for a, b in find_gaps(period["ts"], start, data_end)]
+    jumps = _clock_jumps(period)
+    gap_spans = [(a, b, dict(cause="clock_change" if a in jumps else _gap_cause(a, b, shutdowns, stops, signal)))
+                 for a, b in find_gaps(period["wall"], start, data_end)]
     if end - data_end > pd.Timedelta(minutes=GAP_MIN):
         gap_spans.append((data_end, end, dict(cause="after_data")))
 
@@ -397,12 +446,12 @@ def build_bundle(
                 continue  # no amount, so nothing to draw or add up
             r = None if pd.isna(b["bolus_id"]) else req_by_id.get((b["pump_serial"], int(b["bolus_id"])))
             day, minute = clock.split(b["_ts"])
-            row = dict(minute=minute, units=_num(b["insulin_units"]), purpose="unknown", carbs=0,
+            row = dict(minute=minute, units=_num(b["insulin_units"]), purpose="unknown", carbs=None,
                        food=None, correction=None, override=None, iob=None, carb_ratio=None, isf=None)
             if r is not None:
                 row.update(purpose=_purpose(r), carbs=int(_opt(r, "carbs_g") or 0),
                            food=_opt(r, "food_insulin"), correction=_opt(r, "correction_insulin"),
-                           override=_opt(r, "override_delta"), iob=_opt(r, "iob"),
+                           override=_override(r), iob=_opt(r, "iob"),
                            carb_ratio=_opt(r, "carb_ratio_g_per_u", digits=1),
                            isf=_opt(r, "isf_mgdl_per_u", digits=0))
             boluses.setdefault(day, []).append(row)
@@ -439,12 +488,21 @@ def build_bundle(
         if not frames[name].empty:
             pump_days |= {str(d) for d in _utc(frames[name]["timestamp"]).dropna().dt.tz_convert(tz).dt.date}
 
+    def known(key: str, span: tuple[str, str] | None) -> bool:
+        return key in pump_days and span is not None and span[0] <= key <= span[1]
+
+    pumps = _pumps_by_day([frames["cgm"], basal], tz)
     out_days = []
     for day in day_list:
         key = day.isoformat()
         rows = by_day.get(key)
         m = daily[key]
         day_bolus = boluses.get(key, [])
+        has_bolus, has_carbs = known(key, bolus_days), known(key, carb_days)
+        # Two pumps logging the same hours give two answers for basal.
+        overlap = m["two_pump_minutes"] > settings.basal_max_hold_minutes
+        length = sum((b - a).total_seconds() / 60 for a, b in _pieces(clock, day))
+        drawn = sum(g["to"] - g["from"] for g in gap_day[key] if g["cause"] != "clock_change")
         by_purpose = {"meal": 0.0, "correction": 0.0, "automatic": 0.0, "unknown": 0.0}
         for x in day_bolus:
             by_purpose[x["purpose"]] += x["units"] or 0.0
@@ -463,12 +521,14 @@ def build_bundle(
                     for minute, v, f in zip(rows["_minute"], rows["bg"], rows["late"])
                 ],
                 gaps=gap_day[key],
+                short_gaps=max(0, round(length * (1 - min(100.0, m["coverage_pct"]) / 100) - drawn)),
                 suspensions=susp_day[key],
                 boluses=day_bolus,
-                basal=[] if basal.empty else _day_basal(basal, clock, day, hold),
-                insulin=dict(basal=_num(m["basal_units"]) if m["insulin_complete"] else None, **{k: _num(v) if key in pump_days else None for k, v in by_purpose.items()}),
-                carbs=int(m["carbs_g"]) if key in pump_days and pd.notna(m["carbs_g"]) else None,
-                pumps=0 if rows is None else int(rows["pump_serial"].nunique()) if "pump_serial" in rows else 1,
+                basal=[] if basal.empty or overlap else _day_basal(basal, clock, day, hold),
+                insulin=dict(basal=_num(m["basal_units"]) if m["insulin_complete"] else None,
+                             **{k: _num(v) if has_bolus else None for k, v in by_purpose.items()}),
+                carbs=int(m["carbs_g"]) if has_carbs and pd.notna(m["carbs_g"]) else None,
+                pumps=pumps.get(key, 0),
                 alarms=alarms.get(key, []),
                 changes=changes.get(key, []),
             )
@@ -506,8 +566,8 @@ def build_bundle(
                         for k, c in difference.changes.items()},
                     "cautions": difference.cautions,
                 }
-        # Average day of insulin, over days where basal is known.
-        complete = [d["insulin"] for d in out_days[-w:] if d["insulin"]["basal"] is not None]
+        # Average day of insulin, over days where all of it is known.
+        complete = [d["insulin"] for d in out_days[-w:] if None not in d["insulin"].values()]
         current["insulin"] = None if not complete else {
             "n_days": len(complete),
             **{k: _num(sum(d[k] for d in complete) / len(complete))
@@ -521,8 +581,12 @@ def build_bundle(
         if not r["coverage_ok"]:
             continue
         day, minute = clock.split(r["meal_start"])
-        after = clean[(clean["ts"] >= r["meal_start"]) & (clean["ts"] <= r["meal_start"] + reach)]
-        since = (after["ts"] - r["meal_start"]).dt.total_seconds() / 60
+        # The meal's time is on the pump's clock. Move it to true time first.
+        before = clean[clean["wall"] <= r["meal_start"]].tail(1)
+        ahead = (before if len(before) else clean.head(1)).eval("ts - wall").iloc[0]
+        began = r["meal_start"] + ahead
+        after = clean[(clean["ts"] >= began) & (clean["ts"] <= began + reach)]
+        since = (after["ts"] - began).dt.total_seconds() / 60
         meals.append(dict(trace=[[round(float(t), 1), int(v), 0] for t, v in zip(since, after["bg"])],
                           date=day, minute=minute, carbs=int(r["carbs_g"]), units=_num(r["bolus_units"]),
                           start=_num(r["bg_start"], 0), rise=_num(r["peak_rise"], 0),
