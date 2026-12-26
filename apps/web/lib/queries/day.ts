@@ -121,7 +121,7 @@ export async function fetchDayView(
   const suspension: SuspensionRow[] = (suspensionRes.data ?? []).map((r) => ({
     suspend_timestamp: r.suspend_timestamp as string,
     resume_timestamp: (r.resume_timestamp as string) ?? null,
-    reason: String(r.reason),
+    reason: String(r.suspend_reason),
   }));
 
   const alarms: AlarmRow[] = (alarmsRes.data ?? []).map((r) => ({

@@ -14,3 +14,7 @@ One list for all the overnight threads. Each entry says what is blocked or undec
 ## AI insights
 
 ## Dashboard
+
+- Undecided: are the display rules in `docs/decisions/0500` right? They are marked proposed and the code follows them. To settle: read the record, then compare three of your own days with t:connect using `uv run python main.py review --open`.
+- Blocked: the new pages do not run on the hosted site, because it has nowhere to keep a review file. The hosted site still shows the earlier pages. To settle: choose where a review is stored, for example a private Supabase table, which needs a production migration.
+- Undecided: upgrade Next.js. `npm audit --omit=dev` in `apps/web` reports a critical advisory for the installed version, and `main` and the hosted site use the same one. No version was changed here, so that the upgrade can be its own pull request. To settle: approve a pull request that runs `npm audit fix`.

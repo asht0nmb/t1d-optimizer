@@ -59,6 +59,17 @@ def main():
         help="Launch the local Streamlit dashboard (apps/local)",
     )
 
+    review_parser = sub.add_parser(
+        "review",
+        help="Export a review of recent weeks and open it in the web dashboard",
+    )
+    review_parser.add_argument("--demo", action="store_true", help="Open the synthetic demo instead of your own data")
+    review_parser.add_argument("--end", help="Last day of the review (YYYY-MM-DD). Default: the last day with readings")
+    review_parser.add_argument("--days", type=int, default=28, help="Length of the review in days (default 28)")
+    review_parser.add_argument("--open", action="store_true", help="Start the dashboard on this computer after exporting")
+    review_parser.add_argument("--port", type=int, default=3000, help="Port for the dashboard (default 3000)")
+    review_parser.add_argument("--write-demo", action="store_true", help="Rebuild the committed synthetic review file")
+
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -111,6 +122,10 @@ def main():
             [sys.executable, "-m", "streamlit", "run", str(app)],
             check=True,
         )
+
+    elif args.command == "review":
+        from apps.review.cli import run
+        sys.exit(run(args))
 
     else:
         parser.print_help()
