@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 # ── paths ────────────────────────────────────────────────────────────────────
 PROCESSED_DIR = Path("data/processed")
+UPGRADED_DIR = Path("data/upgraded")
 STATE_FILE = PROCESSED_DIR / STATE_FILENAME
 PIPELINE_VERSION_FILE = PROCESSED_DIR / PIPELINE_VERSION_FILENAME
 
@@ -52,6 +53,7 @@ __all__ = [
     "write_pipeline_version",
     "read_pipeline_version",
     "clean_all",
+    "reading_dir",
     "set_aside",
 ]
 
@@ -140,6 +142,21 @@ def read_pipeline_version() -> int | None:
     how to escalate from there.
     """
     return _default_storage().get_pipeline_version()
+
+
+def reading_dir() -> Path:
+    """The folder that commands which only read should use.
+
+    That is ``PROCESSED_DIR``, except when it is still in an older format and
+    ``main.py upgrade`` has made a relabelled copy since its last change.
+    """
+    def newest(folder: Path) -> float:
+        return max((p.stat().st_mtime for p in folder.glob("*.parquet")), default=0.0)
+
+    if read_pipeline_version() == PIPELINE_VERSION:
+        return PROCESSED_DIR
+    upgraded = newest(UPGRADED_DIR)
+    return UPGRADED_DIR if upgraded and upgraded >= newest(PROCESSED_DIR) else PROCESSED_DIR
 
 
 # ── housekeeping ─────────────────────────────────────────────────────────────

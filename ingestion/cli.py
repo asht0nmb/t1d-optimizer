@@ -26,6 +26,7 @@ def upgrade(args) -> int:
     for name, (before, after) in counts.items():
         print(f"{name:<20}{before:>9}{after:>9}")
     print(f"\nWrote {args.target}. {args.source} is unchanged.")
+    print("check, viz, metrics, insights, review and dashboard now read it.")
     print(f"Check it with: uv run python main.py audit --data {args.target}")
     return 0
 

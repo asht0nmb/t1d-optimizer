@@ -4,6 +4,19 @@ One list for all the overnight threads. Each entry says what is blocked or undec
 
 ## Data foundation
 
+In order of how much waits on them.
+
+- Blocked: a full new download. It needs your Tandem login, which these threads did not have. Until then the restored fields and true times are empty. To settle: follow steps 1 to 3 of `docs/operating_docs/V5_CUTOVER.md`. Your current files are kept.
+- Blocked: the Supabase change. `db/migrations/0004_schema_v5.sql` is written and was tested forwards, back and forwards again on a throwaway database. Production was only read. To settle: steps 4 and 5 of the same page.
+- Undecided: records `docs/decisions/0001` to `0010`. They are marked proposed and the code follows them. These are the choices you may see differently:
+  - 0003: time without insulin means suspended time. Control-IQ setting the rate to zero is reported separately.
+  - 0008: a gap starts at 15 minutes. Change `cgm_gaps.min_minutes` for another limit.
+  - 0009: steps up to 60 minutes apart are one site change. Change `site_changes.step_window_minutes`.
+  - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds the true time.
+  - 0005: the alarm names, listed in `docs/operating_docs/PUMP_CODES.md`.
+- Would help: three days you know well, compared by eye with t:connect after the download.
+- For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Your notes stopped partway, so add anything it doesn't cover.
+
 ## Metrics
 
 - Undecided: are the definitions in `docs/decisions/0200` to `0208` right? They are marked proposed and the code already follows them. To settle: read them, then mark each accepted or say what to change. The two most open to opinion are 0200 (values beyond 40 to 400 are counted as 40 or 400, not dropped) and 0206 (a meal needs entered carbs, so an override without carbs is not a meal).
@@ -24,5 +37,5 @@ One list for all the overnight threads. Each entry says what is blocked or undec
 
 - Undecided: are the display rules in `docs/decisions/0500` right? They are marked proposed and the code follows them. To settle: read the record, then compare three of your own days with t:connect using `uv run python main.py review --open`.
 - Blocked: the new pages do not run on the hosted site, because it has nowhere to keep a review file. The hosted site still shows the earlier pages. To settle: choose where a review is stored, for example a private Supabase table, which needs a production migration.
-- Blocked: the pump data on your Mac is in format 3 and the corrected labels need format 5, so the dashboard shows blank carb ratios and correction factors and may show old labels. It says so at the top of every page. To settle: approve downloading the full history from Tandem again. Copy `data/processed` somewhere safe first, because `main.py fetch --clean` deletes it before it downloads.
+- Blocked: the pump data on your Mac is in format 3 and the corrected labels need format 5, so the dashboard shows blank carb ratios and correction factors and may show old labels. It says so at the top of every page. To settle: approve downloading the full history from Tandem again. `main.py fetch --clean` now moves your current files aside instead of deleting them. Until then, the dashboard corrects the names it can when it loads them.
 - Undecided: the Next.js security upgrade for `main`. The integration branch and this one now use a patched version, while `main` and the hosted site still have the affected one. To settle: merge the overnight work, or approve a small pull request with only the upgrade.
