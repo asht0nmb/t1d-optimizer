@@ -37,6 +37,8 @@ uv sync                                  # install
 cp .env.example .env                     # add t:connect credentials
 uv run python main.py fetch              # pull pump history → data/processed/*.parquet
 uv run python main.py doctor             # verify the pipeline state
+uv run python main.py review --demo      # Web dashboard with synthetic data (needs Node.js)
+uv run python main.py review --open      # Web dashboard with your own data, on this computer only
 uv run python main.py dashboard          # Streamlit dashboard at localhost:8501
 ```
 
