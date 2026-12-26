@@ -37,10 +37,11 @@ def test_live_copy_beats_backfilled_copy():
     assert clean_cgm(df)["bg_mgdl"].tolist() == [100]
 
 
-def test_two_pumps_are_not_duplicates_of_each_other():
-    df = _cgm([90, 100], minutes=1)
+def test_the_same_reading_on_two_pumps_counts_once():
+    """During a pump swap both pumps can log the one sensor being worn."""
+    df = _cgm([120, 121], minutes=1)
     df["pump_serial"] = ["P1", "P2"]
-    assert len(clean_cgm(df)) == 2
+    assert clean_cgm(df)["bg_mgdl"].tolist() == [120]
 
 
 def test_repeated_clock_hour_keeps_both_readings() -> None:

@@ -62,7 +62,7 @@ from core.schema import DERIVED_TABLES, TABLES
 from core.storage.records import FetchState, UpsertResult
 from core.storage.supabase import SupabaseStorage
 from ingestion.builders import build_all, build_pump_settings_df
-from ingestion.derive import rebuild_derived
+from ingestion.derive import known_clock_changes, rebuild_derived
 from ingestion import redaction
 from ingestion.client import fetch_pump_events, get_api, get_pump_metadata
 from ingestion.enrich import load_config
@@ -280,7 +280,10 @@ def process_pump(
         pump_result.empty = True
         return pump_result
 
-    dfs = build_all(events, serial, config, fetched.clock_changes)
+    changes = fetched.clock_changes
+    if storage is not None:
+        changes = known_clock_changes(storage, serial, changes)
+    dfs = build_all(events, serial, config, changes)
     dfs["pump_settings"] = build_pump_settings_df(pump)
 
     if is_active:
