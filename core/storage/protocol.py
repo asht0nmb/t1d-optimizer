@@ -175,6 +175,24 @@ class Storage(Protocol):
 
     # ── fetch state (per-source sync bookmarks) ──────────────────────
 
+    def replace_pump_rows(
+        self, name: str, pump_serial: str, df: pd.DataFrame
+    ) -> int:
+        """Replace every row ``name`` holds for one pump with ``df``.
+
+        For derived tables, which are recomputed from full history. All or
+        nothing: if writing fails, the old rows are still there. Rows of
+        other pumps are untouched. An empty ``df`` clears the pump's rows.
+
+        Raises:
+            ValueError: ``df`` contains a row for another pump, or repeats a
+                primary key.
+
+        Returns:
+            Number of rows written.
+        """
+        ...
+
     def get_fetch_state(self, source_id: str) -> FetchState | None:
         """Return the :class:`FetchState` for ``source_id``, or
         ``None`` if the source has not yet been recorded."""
