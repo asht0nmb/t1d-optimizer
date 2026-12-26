@@ -87,11 +87,11 @@ class Ridge:
         return pd.Series(self.coef / self.sd, index=self.columns)
 
 
-TREE_PARAMS = dict(
-    n_estimators=400, learning_rate=0.04, num_leaves=31, min_child_samples=200,
-    subsample=0.8, subsample_freq=1, colsample_bytree=0.6, reg_lambda=5.0,
-    verbose=-1, seed=0, deterministic=True, force_row_wise=True,
-)
+TREE_PARAMS = {
+    "n_estimators": 400, "learning_rate": 0.04, "num_leaves": 31, "min_child_samples": 200,
+    "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.6, "reg_lambda": 5.0,
+    "verbose": -1, "seed": 0, "deterministic": True, "force_row_wise": True,
+}
 
 # Direction a feature is allowed to move the forecast. ``insulin_ahead`` is
 # already negative mg/dL, so "more insulin lowers glucose" is +1 on it.

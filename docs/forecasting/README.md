@@ -96,9 +96,13 @@ The comparison with a trailing median, rather than zero, is there because the un
 
 `forecasting/drift.py` (record 0307) is oref's autosens idea without the dosing parts. On stored data a day's value barely predicts the next day's (correlation about 0.1) and a week's predicts the next week's only weakly (about 0.2). So a daily "sensitivity" number would mostly be noise here, and none is reported as one. Weekly values may still be useful as context.
 
+### Likely meals behind zero-carb override boluses
+
+`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. The rule fires on most logged meals and on few corrections, and the override rate falls between them. The share of overrides that look like meals, with its bootstrap interval and a check by starting glucose, is in the private findings file. Only about one in six overrides is isolated enough to score.
+
 ## What is not done
 
-- Labels: carbs and bolus source come from the current tables. The override boluses without carbs, which may be meals, are counted as insulin but not as carbs.
+- Labels: carbs and bolus source come from the current tables. The override boluses without carbs are counted as insulin but not as carbs. Record 0308 flags the likely meals among them but the forecasting features don't use the flag yet.
 - Clock changes inside the active pump's history are only caught when they duplicate hours. A forward change shifts time-of-day features for its stretch.
 - Pump-reported IOB every five minutes and the profile and algorithm basal rates arrive with the data re-pull. The IOB check and the basal baseline (a 7-day trailing median today) should then be redone against them.
 - Forced cartridge and tubing fills after a battery shutdown are not yet removed from the site-change events.

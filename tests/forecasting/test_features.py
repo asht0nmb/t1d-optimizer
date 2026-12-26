@@ -7,8 +7,7 @@ import pandas as pd
 import pytest
 
 from forecasting.config import ForecastConfig
-from forecasting.features import build_features, target, valid_origins
-from forecasting.features import _window_sum
+from forecasting.features import _window_sum, build_features, target, valid_origins
 
 CFG = ForecastConfig()
 

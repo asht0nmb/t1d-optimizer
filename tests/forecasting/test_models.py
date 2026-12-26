@@ -8,6 +8,9 @@ import pytest
 
 from forecasting import models
 
+# LightGBM is in the optional ``ml`` group: uv sync --group ml
+pytest.importorskip("lightgbm")
+
 
 def training_set(n=4000, seed=0):
     """Insulin lowers glucose, but is given when glucose is already rising.
