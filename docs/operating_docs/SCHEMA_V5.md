@@ -1,6 +1,6 @@
 # Schema v5: corrected labels
 
-Status: draft for the owner's review. It lives on `claude/project-thread-nso5tj` and nothing here has been applied to production. Production still has the v4 names.
+Status: built and tested, waiting for the owner's review. It lives on `claude/project-thread-nso5tj` and nothing here has been applied to production. Production still has the v4 names.
 
 The stored values are mostly right. v5 corrects what they are called, restores fields the builders dropped, and rebuilds the derived tables from full history instead of one fetch window at a time.
 
@@ -12,7 +12,7 @@ The stored values are mostly right. v5 corrects what they are called, restores f
 | --- | --- | --- |
 | `cgm.sensor_timestamp` | `cgm.received_timestamp` | It holds the time the pump received a backfilled reading, not the sensor time. |
 | `suspension.insulin_at_suspend` | `suspension.cartridge_units_at_suspend` | It is insulin left in the cartridge, not insulin on board. |
-| `suspension.alarm_id`, `alarm_name` | `cause_category`, `cause_id`, `cause_name` | The cause can also be a malfunction or an alert. |
+| `suspension.alarm_id`, `alarm_name` | `cause_category`, `cause_id`, `cause_name` | The cause can also be a malfunction. |
 | `events.previous_mode` | `events.previous_state` | One encoding for user mode and Control-IQ state. |
 | `alarms.alarm_name` values | canonical snake_case names | One convention for every source. The vendor's name is kept in `vendor_name`. |
 
@@ -23,7 +23,7 @@ The stored values are mostly right. v5 corrects what they are called, restores f
 | all event tables | `timestamp_utc`: the true instant after undoing pump clock changes. `timestamp` keeps its v4 meaning, the pump's wall clock labelled with the home time zone. Use `timestamp` for time of day, `timestamp_utc` for elapsed time and for joining other sources. |
 | `cgm` | `glucose_status` (`value`, `high`, `low`, `do_not_show`), `trend_mgdl_per_min`, `algorithm_state`, `sensor_type` |
 | `basal` | `seqnum` (now the key), `profile_basal_rate`, `algorithm_rate`, `temp_rate` |
-| `bolus` | `seqnum`, `insulin_requested`, `iob_at_completion`, `completion_status`, `is_extended_part` |
+| `bolus` | `seqnum`, `insulin_requested`, `iob_at_completion`, `completion_status`, `extended_units` |
 | `requests` | `seqnum`, `carb_ratio_g_per_u`, `isf_mgdl_per_u`, `target_bg_mgdl`, `request_type`, `correction_included`, `declined_correction`, `extended_duration_minutes`, and the additive labels `is_auto`, `has_meal`, `has_correction`, `is_override`, `override_direction` |
 | `suspension` | `start_seqnum` (now the key), `pairing_status` |
 | `alarms` | `vendor_name`, `ack_source`; category `malfunction` |
@@ -46,11 +46,15 @@ The stored values are mostly right. v5 corrects what they are called, restores f
 
 `cgm_gaps` is rebuilt from stretches with no readings. It gains `kind` (`missing`: never recorded; `late`: arrived by backfill, so the pump could not see it at the time) and `cause`.
 
+`requests.food_insulin` and `requests.correction_insulin` are what the calculator proposed, not what was delivered. Delivered insulin is `bolus.insulin_units`.
+
+`suspension.pairing_status` is `paired`, `open` (no resume yet), `replaced` (stopped again before a resume, so the next row carries on) or `resume_only` (the suspend is not in the data).
+
 ## Shared code
 
 | Import | Use |
 | --- | --- |
-| `core.cgm_quality.clean_cgm(df)` | The one CGM cleaning rule. Real values over 400 and under 40 are kept as 401 and 39; zeros with no status are excluded. |
+| `core.cgm_quality.clean_cgm(df)` | The one CGM cleaning rule. Values over 400 count as 400 and values under 40 as 40; the logged value stays in `bg_mgdl_raw`. Zeros with no status are excluded. The same reading logged twice counts once, also across pumps. |
 | `core.insulin_delivery.basal_segments(...)` | The one delivered-basal calculation. |
 | `core.bolus_labels.is_meal(df)` | `carbs_g > 0`. Replaces `FOOD_CARRYING`. |
 | `core.alarm_registry` | Names, meanings and parameter decoding for every alarm code. |

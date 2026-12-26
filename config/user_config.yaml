@@ -11,6 +11,10 @@ ingestion:
 # least two five-minute readings are missing.
 cgm_gaps:
   min_minutes: 15
+  # A gap at least this long, with under this share of the basal rows a running
+  # pump writes, means the pump was not in use.
+  idle_min_hours: 24
+  idle_basal_share: 0.5
 
 # Cartridge, tubing and cannula steps this close together are one site change.
 site_changes:

@@ -51,11 +51,10 @@ export async function fetchInsulinHistory(
       GROUP BY 1
     ),
     basal_windowed AS (
-      -- Integrate by true inter-row duration, per local day. Mirrors
-      -- detection/features.py::_integrate_basal: each row spans
-      -- [ts, min(next_ts, day_end)); the final row of a day extends to that
-      -- day's end. A fixed rate * 5/60 cadence assumption is wrong because
-      -- Tandem basal rows are event-driven (emitted only on rate changes).
+      -- Same rule as core/insulin_delivery.py: a rate counts until the next
+      -- record, for at most 15 minutes. The pump writes one every five minutes,
+      -- so a longer silence means it was off, not that the rate went on.
+      -- Record: docs/decisions/0003-delivered-basal.md.
       SELECT
         (timestamp AT TIME ZONE $1)::date AS day,
         commanded_rate,
@@ -77,7 +76,7 @@ export async function fetchInsulinHistory(
         day,
         SUM(
           commanded_rate
-          * EXTRACT(EPOCH FROM (LEAST(COALESCE(next_ts, day_end), day_end) - row_ts))
+          * EXTRACT(EPOCH FROM (LEAST(COALESCE(next_ts, day_end), day_end, row_ts + interval '15 minutes') - row_ts))
           / 3600.0
         )::float AS basal_units
       FROM basal_windowed

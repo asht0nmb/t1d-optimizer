@@ -201,10 +201,6 @@ _GAP_ALERTS = (
     BATTERY_SHUTDOWN, "pump_reset_alarm",
 )
 _SIGNAL_LOSS = "cgm_out_of_range"
-# A pump in use writes a basal row every five minutes. Below half of that over a
-# day or more, it was not being worn.
-_IDLE_MIN_LENGTH = pd.Timedelta(days=1)
-_IDLE_SHARE = 0.5
 
 
 class _GapCauses:
@@ -252,6 +248,9 @@ def derive_cgm_gaps(
     if not _usable(cgm):
         return _frame("cgm_gaps", [])
     limit = pd.Timedelta(minutes=config.get("min_minutes", 15))
+    # A pump in use writes a basal row every five minutes.
+    idle_length = pd.Timedelta(hours=config.get("idle_min_hours", 24))
+    idle_share = config.get("idle_basal_share", 0.5)
     causes = _GapCauses(alarms, events)
     df = cgm.assign(_at=_instants(cgm)).sort_values("_at", kind="stable")
     late = df["backfilled"].fillna(False).astype(bool)
@@ -264,9 +263,9 @@ def derive_cgm_gaps(
     )
 
     def cause_of(lo: pd.Timestamp, hi: pd.Timestamp) -> str:
-        if basal_at is not None and hi - lo >= _IDLE_MIN_LENGTH:
+        if basal_at is not None and hi - lo >= idle_length:
             logged = basal_at.searchsorted(hi, "left") - basal_at.searchsorted(lo, "right")
-            if logged < _IDLE_SHARE * ((hi - lo) / pd.Timedelta(minutes=5)):
+            if logged < idle_share * ((hi - lo) / pd.Timedelta(minutes=5)):
                 return "pump_not_in_use"
         return causes.find(lo, hi)
 
