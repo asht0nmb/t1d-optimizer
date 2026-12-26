@@ -105,8 +105,13 @@ def _cgm(cgm: pd.DataFrame | None) -> list[Finding]:
     explained = cgm["glucose_status"].notna() if "glucose_status" in cgm else pd.Series(False, index=cgm.index)
     at = pd.to_datetime(cgm["timestamp"], utc=True)
     per_second = cgm.groupby([cgm["pump_serial"], at.dt.floor("s")]).size()
+    days = pd.DatetimeIndex(at.dropna().dt.floor("D").unique())
+    span = (days.max() - days.min()).days + 1 if len(days) else 0
     slots = pd.DataFrame({"slot": at.dt.floor("5min"), "pump": cgm["pump_serial"]}).drop_duplicates()
     return [
+        _result("cgm: every day has readings", span - len(days), span,
+                "Days between the first and last reading without any. The sensor was off, or a part "
+                "of the history was not downloaded.", serious=False),
         _result("cgm: zeros have a reason", (zero & ~explained).sum(), len(cgm),
                 "Readings of 0 with no status. They mean high or low and the row does not say which, "
                 "so they are left out of every metric.", serious=False),
@@ -186,6 +191,9 @@ def _basal_counter(frames: dict[str, pd.DataFrame], max_hold_minutes: float) -> 
         basal = frames["basal"][frames["basal"]["pump_serial"] == serial]
         stops = suspension[suspension["pump_serial"] == serial] if _has(suspension, "pump_serial") else None
         for _, day in rows.groupby(pd.to_datetime(rows["timestamp"]).dt.date):
+            total = day["basal_units_today"]
+            if len(day) > 1 and total.iloc[0] > total.iloc[1]:
+                day = day.iloc[1:]  # the first row of a day can still hold yesterday's total
             first, last = day.iloc[0], day.iloc[-1]
             grown = float(last["basal_units_today"]) - float(first["basal_units_today"])
             # A day the clock was changed, or the counter reset, is not comparable.
@@ -197,6 +205,8 @@ def _basal_counter(frames: dict[str, pd.DataFrame], max_hold_minutes: float) -> 
                 basal, stops, first[when], last[when], max_hold_minutes=max_hold_minutes
             ))["units"]
             off += abs(ours - grown) > _COUNTER_TOLERANCE * grown
+    if not days:
+        return [_skipped(name, "No day had a counter that could be compared.")]
     return [_result(name, off, days, "Days where our basal differs from the pump's by over 5%.", serious=True)]
 
 
@@ -215,6 +225,34 @@ def audit(frames: dict[str, pd.DataFrame], *, max_hold_minutes: float = 15.0,
         *_suspensions(stored.get("suspension")),
         *_alarms(stored.get("alarms")),
     ]
+
+
+_HISTORY_TABLES = ("cgm", "basal", "bolus", "events")
+
+
+def compare_history(frames: dict[str, pd.DataFrame], older: dict[str, pd.DataFrame]) -> list[Finding]:
+    """Hours of each pump that an older copy has rows for and this one has not.
+
+    Tandem may no longer return everything it once did, so a new download can
+    hold less than the files it replaces.
+    """
+    out = []
+    for name in _HISTORY_TABLES:
+        old, new = older.get(name), frames.get(name)
+        if not _has(old, "timestamp", "pump_serial"):
+            continue
+        before = _pump_hours(old)
+        now = _pump_hours(new) if _has(new, "timestamp", "pump_serial") else before[:0]
+        out.append(_result(
+            f"{name}: nothing the older copy had is gone", len(before.difference(now)), len(before),
+            "Pump hours with rows in the older copy and none here. Keep the older copy.", serious=True,
+        ))
+    return out
+
+
+def _pump_hours(df: pd.DataFrame) -> pd.MultiIndex:
+    hour = pd.to_datetime(df["timestamp"], utc=True).dt.floor("h")
+    return pd.MultiIndex.from_arrays([df["pump_serial"].astype(str), hour]).unique()
 
 
 def render(findings: list[Finding]) -> str:

@@ -73,6 +73,10 @@ def get_pump_metadata(api: TandemSourceApi) -> list[dict]:
         min_date = data_range.get("start")
         max_date = data_range.get("end")
         if not min_date or not max_date:
+            logger.warning(
+                "Pump %s: Tandem gives no date range, skipped",
+                mask_serial(str(pump.get("serialNumber") or "")),
+            )
             continue
         normalized.append({
             **pump,
@@ -149,6 +153,10 @@ def fetch_pump_events(
             all_events.extend(chunk_events)
             windows.append((start_str, end_str, window))
             succeeded += 1
+            if not window.events:
+                logger.warning(
+                    "Pump %s: Tandem has no events for %s → %s", serial_log, start_str, end_str
+                )
             if prefix_intact:
                 last_successful_end = end_str
             logger.info(
