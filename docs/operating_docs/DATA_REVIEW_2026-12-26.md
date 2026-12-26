@@ -16,9 +16,9 @@ The notes said these needed a decision. Each was built with the choice below, an
 | How to store a site change | One `site_changes` row per change, with its steps joined when up to 60 minutes apart | One event to count. The single steps stay in `events` for checking. | 0009 |
 | Keep or cut alarm acknowledgements | Keep pump and CGM ones alike, in `alarm_annunciations` | With code 434 they show which alerts went unanswered. They are kept out of `alarms`, so alarm counts don't change. | 0005 |
 | Where glucose gaps come from | Missing readings, 15 minutes or more | Out-of-range alerts, CgmUnavailable and connection state only explain a gap. They no longer create one. | 0008 |
-| What alerts 50 and 51 are | Control-IQ's own high and low alerts | The names in tconnectsync agree with the glucose readings around them. | 0005 |
+| What alerts 50 and 51 are | Control-IQ alerts that it expects glucose to stay high, or to go low | The names in tconnectsync agree with the glucose readings around them. | 0005 |
 | How to handle ids shared between alarm types | Key every alarm by type and id | The same number means different things for an alarm, an alert and a CGM alert. | 0005 |
-| Which occlusion alarm counts | Both | They are two detections of the same fault. | 0005 |
+| Which occlusion alarm counts | Both | Both stop delivery. What separates them is not documented. | 0005 |
 
 ## Ashton's notes
 
