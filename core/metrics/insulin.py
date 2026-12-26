@@ -7,6 +7,7 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
+from core.insulin_delivery import SEGMENT_COLUMNS, basal_segments
 from core.metrics.settings import MetricSettings
 from core.metrics.windows import local_day_bounds
 
@@ -30,60 +31,36 @@ def _by_pump(df: pd.DataFrame):
     return [(None, df)]
 
 
-def _basal_spans(basal, suspension, hold_ns: int) -> list[tuple[np.ndarray, ...]]:
-    """Per pump: ``(start, end, rate, suspension starts, suspension ends)``."""
-    spans = []
-    if not _usable(basal, "timestamp", "commanded_rate"):
-        return spans
-    for pump, rows in _by_pump(basal):
-        rows = rows.dropna(subset=["timestamp", "commanded_rate"]).sort_values("timestamp")
-        if rows.empty:
-            continue
-        start = _ns(rows["timestamp"])
-        rate = rows["commanded_rate"].astype(float).to_numpy()
-        following = np.append(start[1:], start[-1] + hold_ns)
-        end = np.minimum(following, start + hold_ns)
-        if "rate_source" in rows.columns:
-            stopped = rows["rate_source"].eq("suspended").to_numpy() & (rate == 0)
-            end = np.where(stopped, following, end)
-        s0 = s1 = np.array([], dtype="int64")
-        if _usable(suspension, "suspend_timestamp", "resume_timestamp"):
-            sus = suspension.dropna(subset=["suspend_timestamp", "resume_timestamp"])
-            if pump is not None and "pump_serial" in sus.columns:
+def _basal_segments(frames, since, until, settings: MetricSettings) -> pd.DataFrame:
+    """Shared delivery segments of every pump, in one frame."""
+    basal, suspension = frames.get("basal"), frames.get("suspension")
+    parts = []
+    if _usable(basal, "timestamp", "commanded_rate"):
+        # A day of lead-in finds the rate already running at the start.
+        ts = pd.to_datetime(basal["timestamp"], utc=True)
+        basal = basal[(ts >= since - pd.Timedelta(days=1)) & (ts < until)]
+        for pump, rows in _by_pump(basal.dropna(subset=["timestamp", "commanded_rate"])):
+            sus = suspension
+            if pump is not None and _usable(sus, "pump_serial"):
                 sus = sus[sus["pump_serial"] == pump]
-            if not sus.empty:
-                s0, s1 = _merge(_ns(sus["suspend_timestamp"]), _ns(sus["resume_timestamp"]))
-        spans.append((start, end, rate, s0, s1))
-    return spans
+            seg = basal_segments(
+                rows, sus, since, until, max_hold_minutes=settings.basal_max_hold_minutes
+            )
+            parts.append(seg[seg["state"] != "unknown"])
+    if not parts:
+        return pd.DataFrame(columns=SEGMENT_COLUMNS)
+    return pd.concat(parts, ignore_index=True)
 
 
-def _merge(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    merged: list[list[int]] = []
-    for lo, hi in sorted(zip(a.tolist(), b.tolist())):
-        if merged and lo <= merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], hi)
-        else:
-            merged.append([lo, hi])
-    arr = np.array(merged, dtype="int64")
-    return arr[:, 0], arr[:, 1]
-
-
-def _suspended_before(t: np.ndarray, s0: np.ndarray, s1: np.ndarray) -> np.ndarray:
-    """Total suspended nanoseconds before each instant ``t``."""
-    if not s0.size:
-        return np.zeros(len(t), dtype="int64")
-    done = np.concatenate([[0], np.cumsum(s1 - s0)])
-    i = np.searchsorted(s0, t, side="right")
-    prev = np.maximum(i - 1, 0)
-    return np.where(i > 0, done[prev] + np.minimum(t, s1[prev]) - s0[prev], 0)
-
-
-def _covered(intervals: list[tuple[np.ndarray, np.ndarray]]) -> float:
-    a = np.concatenate([i[0] for i in intervals]) if intervals else np.array([])
-    if not a.size:
-        return 0.0
-    lo, hi = _merge(a, np.concatenate([i[1] for i in intervals]))
-    return float((hi - lo).sum())
+def _covered(start: np.ndarray, end: np.ndarray) -> float:
+    """Length of the union of intervals, so two pumps are not counted twice."""
+    total, reach = 0, None
+    for lo, hi in sorted(zip(start.tolist(), end.tolist())):
+        if reach is None or lo > reach:
+            total, reach = total + hi - lo, hi
+        elif hi > reach:
+            total, reach = total + hi - reach, hi
+    return float(total)
 
 
 def daily_insulin(
@@ -93,12 +70,16 @@ def daily_insulin(
     tz: str,
     settings: MetricSettings,
 ) -> pd.DataFrame:
-    """One row per local day. ``complete`` marks days fit for averaging."""
-    spans = _basal_spans(
-        frames.get("basal"),
-        frames.get("suspension"),
-        int(settings.basal_max_hold_minutes * 60e9),
+    """One row per local day; ``days`` must be consecutive. ``complete`` marks days fit for averaging."""
+    since, until = (
+        pd.Timestamp(local_day_bounds(days[0], tz=tz)[0]),
+        pd.Timestamp(local_day_bounds(days[-1], tz=tz)[1]),
     )
+    seg = _basal_segments(frames, since, until, settings)
+    seg_start = seg_end = np.array([], dtype="int64")
+    if not seg.empty:
+        seg_start, seg_end = _ns(seg["start"]), _ns(seg["end"])
+    rate = seg["rate_u_per_hr"].to_numpy(dtype=float)
     bolus, requests = frames.get("bolus"), frames.get("requests")
     bolus_ns = units = is_auto = None
     if _usable(bolus, "timestamp", "insulin_units"):
@@ -113,21 +94,12 @@ def daily_insulin(
     rows = []
     for day in days:
         lo, hi = (pd.Timestamp(t).value for t in local_day_bounds(day, tz=tz))
-        basal_units = 0.0
-        known, zero = [], []
-        for start, end, rate, s0, s1 in spans:
-            a, b = np.maximum(start, lo), np.minimum(end, hi)
-            m = b > a
-            a, b, r = a[m], b[m], rate[m]
-            off = _suspended_before(b, s0, s1) - _suspended_before(a, s0, s1)
-            basal_units += float((r * (b - a - off)).sum() / 3.6e12)
-            known.append((a, b))
-            zero.append((a[r == 0], b[r == 0]))
-            sa, sb = np.maximum(s0, lo), np.minimum(s1, hi)
-            sm = sb > sa
-            known.append((sa[sm], sb[sm]))
-            zero.append((sa[sm], sb[sm]))
-        known_min, zero_min = _covered(known) / 60e9, _covered(zero) / 60e9
+        a, b = np.maximum(seg_start, lo), np.minimum(seg_end, hi)
+        inside = b > a
+        a, b, r = a[inside], b[inside], rate[inside]
+        basal_units = float((r * (b - a)).sum() / 3.6e12)
+        known_min = _covered(a, b) / 60e9
+        zero_min = _covered(a[r == 0], b[r == 0]) / 60e9
         length = (hi - lo) / 60e9
 
         bolus_units = auto_units = 0.0

@@ -31,7 +31,7 @@ def test_rate_is_held_at_most_15_minutes():
     assert not r["complete"]
 
 
-def test_closed_suspension_removes_delivery_and_open_one_does_not():
+def test_suspension_removes_delivery_and_stale_open_one_ends_at_next_rate():
     b = basal("2026-04-13", "2026-04-14", 1.2)
     sus = pd.DataFrame(
         {
@@ -44,8 +44,9 @@ def test_closed_suspension_removes_delivery_and_open_one_does_not():
         }
     )
     r = _day(basal=b, suspension=sus)
-    assert r["basal_units"] == pytest.approx(26.4)
-    assert r["zero_basal_minutes"] == pytest.approx(120)
+    # 10:00 to 12:00 off, then 15:00 to the next command at 15:05: 125 minutes at 1.2 U/h
+    assert r["basal_units"] == pytest.approx(26.3)
+    assert r["zero_basal_minutes"] == pytest.approx(125)
 
 
 def test_rate_running_at_midnight_carries_into_the_day():
