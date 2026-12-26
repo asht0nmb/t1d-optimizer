@@ -30,7 +30,7 @@ def test_day_digest_totals_and_disclaimer():
     bolus = pd.DataFrame({"insulin_units": [2.5, 3.0]})
     requests = pd.DataFrame(
         {
-            "carbs_g": [45.0, 10.0, float("nan")],
+            "carbs_g": [45.0, 0.0, float("nan")],
             "bolus_category": ["user_meal", "user_correction_only", "user_meal"],
         }
     )
@@ -47,7 +47,7 @@ def test_day_digest_totals_and_disclaimer():
     assert "Today" in text and "2026-04-14" in text
     assert "75%" in text  # 3 of 4 readings in range
     assert "5.5 U" in text  # bolus total
-    assert "45 g" in text  # only food-carrying carbs counted
+    assert "45 g" in text  # only entered carbs counted
     assert "Meal-rise alerts: 2" in text
     assert DISCLAIMER in text
 

@@ -20,20 +20,20 @@ Two stages:
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from core.bolus_categories import CORRECTION_CATEGORIES as _CORRECTION_CATEGORIES
-from core.bolus_categories import FOOD_CARRYING
+from core.bolus_categories import RESOLUTION_BY_CATEGORY, correction_rows
+from core.bolus_labels import is_meal
 from core.detection.meal_rise import MealRiseDetection, detect_meal_rise
 from core.detection.windowing import Anchor, make_window
 from detection.config import AppConfig, MealRiseCalibrationConfig
 
 __all__ = [
-    "FOOD_CARRYING",
     "LABEL_PRE",
     "LABEL_LATE",
     "LABEL_UNCOVERED",
@@ -43,19 +43,9 @@ __all__ = [
     "summarize",
 ]
 
-# Food-carrying bolus categories (``FOOD_CARRYING``) and correction-only
-# categories (``_CORRECTION_CATEGORIES``) are imported from
-# ``core.bolus_categories`` — the canonical vocabulary. Corrections are NOT
-# coverage; they are evidence a meal was missed (see resolution below).
-
 LABEL_PRE = "pre_bolused"
 LABEL_LATE = "late_bolused"
 LABEL_UNCOVERED = "uncovered"
-
-_RESOLUTION_BY_CATEGORY = {
-    "user_correction_only": "user_correction",
-    "auto_correction": "auto_correction",
-}
 
 
 @dataclass(frozen=True)
@@ -141,8 +131,8 @@ def score_instances(
     pump_serial: str | None = None,
 ) -> list[ScoredInstance]:
     """Label each detection against bolus context. See module docstring."""
-    food = _category_frame(requests_df, FOOD_CARRYING)
-    corrections = _category_frame(requests_df, _CORRECTION_CATEGORIES)
+    food = _matching_rows(requests_df, is_meal)
+    corrections = _matching_rows(requests_df, correction_rows)
 
     pre_lookback = timedelta(minutes=calib.pre_bolus_lookback_minutes)
     late_lookahead = timedelta(minutes=calib.late_bolus_lookahead_minutes)
@@ -183,7 +173,7 @@ def score_instances(
         )
         if resolver is not None:
             res_ts, res_row = resolver
-            resolution = _RESOLUTION_BY_CATEGORY[str(res_row["bolus_category"])]
+            resolution = RESOLUTION_BY_CATEGORY[str(res_row["bolus_category"])]
             res_delay = (res_ts - rise_start).total_seconds() / 60.0
         else:
             resolution, res_ts, res_delay = "none", None, None
@@ -226,8 +216,8 @@ def _build(
     )
 
 
-def _category_frame(
-    requests_df: pd.DataFrame | None, categories: frozenset[str]
+def _matching_rows(
+    requests_df: pd.DataFrame | None, matches: Callable[[pd.DataFrame], pd.Series]
 ) -> pd.DataFrame:
     cols = ["timestamp", "bolus_category", "carbs_g"]
     if (
@@ -237,7 +227,7 @@ def _category_frame(
         or "timestamp" not in requests_df.columns
     ):
         return pd.DataFrame(columns=cols)
-    sub = requests_df[requests_df["bolus_category"].isin(categories)]
+    sub = requests_df[matches(requests_df)]
     if sub.empty:
         return pd.DataFrame(columns=cols)
     return sub.sort_values("timestamp").reset_index(drop=True)

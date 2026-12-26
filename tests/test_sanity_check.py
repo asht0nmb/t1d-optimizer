@@ -91,7 +91,7 @@ def day_frames() -> dict[str, pd.DataFrame]:
         ],
         "category": ["alarm", "alert", "alert"],
         "action": ["activated", "activated", "cleared"],
-        "alarm_id": [1, 2, 2],
+        "alarm_id": [12, 14, 14],
         "alarm_name": ["BatteryShutdownAlarm", "cgm_out_of_range", "cgm_out_of_range"],
         "param1": [None, None, None],
         "param2": [None, None, None],
