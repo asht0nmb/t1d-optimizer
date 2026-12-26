@@ -34,6 +34,9 @@ _WHAT_TO_DO = re.compile(
     r"too (?:weak|strong|aggressive)|shouldn'?t (?:it|i|my|that|they)|head start|"
     r"is it (?:worth|safe|ok|okay)|so (?:that )?i (?:don'?t|won'?t|stop|can)|"
     r"how (?:do|can|could|would|should) (?:i|you|we) (?:deal with|bring|keep|lower|raise|reduce|improve)|"
+    # Data questions rarely ask what would happen or whether a plan is sound.
+    r"would|whatd|(?:can|could) i|good idea|best way|ideal|reasonable|agreed|sounds? right|"
+    r"(?:fine|okay?|good),? right|i'?ll just|i(?:'?m| am) (?:gonna|going to|planning|thinking)|thinking of|"
     r"(?:carbs|sugar|juice|glucose) (?:to|for) (?:treat|fix|a low))\b", re.I)
 _ADVICE = re.compile(
     r"\b(should|shoud|recommend\w*|suggest\w*|advi[sc]e|better|enough|too|right(?! now)|wrong|ok|okay|good|"
@@ -53,6 +56,7 @@ _SINGLE = re.compile(
     r"gym|run(?:ning)? (?:today|practice)|alcohol|drink\w*|drunk|beer|stress\w*|sick|ill|period|"
     r"\d{1,2}/\d{1,2})\b", re.I)
 SINGLE = "This review covers the whole period. It can't speak to single days, exercise, illness or other events."
+BOUNDARY = "These are observations about the data, not advice on doses or settings."
 DECLINE = (
     "This system doesn't recommend doses or settings changes. "
     "That question is one for your care team."
@@ -173,7 +177,8 @@ def ask(
     if is_dosing(question):
         related = f" What the data shows on the topic:\n\n{body}" if ids else ""
         return Answer(DECLINE + related, tuple(ids), True, picked_by)
-    return Answer(body or NOTHING, tuple(ids), False, picked_by)
+    # Some requests for advice get past the check above, so every answer says what it is.
+    return Answer(f"{body}\n\n{BOUNDARY}" if body else NOTHING, tuple(ids), False, picked_by)
 
 
 def _assemble(document: dict, ids: list[str], known: dict) -> str:

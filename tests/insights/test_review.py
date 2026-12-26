@@ -294,3 +294,16 @@ def test_day_with_the_clock_set_back_is_noted_and_its_meals_are_not_compared(rev
         doc["data_quality"]["notes"])
     assert meals_compared(doc) is None
     assert meals_compared(review(source=all_twice).to_dict()).endswith("this period has 0.")
+
+
+def test_every_answer_with_data_states_the_boundary(review):
+    answer = ask.ask(review().to_dict(), "what does it look like before breakfast?")
+    assert not answer.declined and answer.text.endswith(ask.BOUNDARY)
+
+
+@pytest.mark.parametrize("question", [
+    "would 0.7 be safer from midnight", "is 9 too weak for breakfast?",
+    "thinking of having some juice before bed, good idea?", "what would you tweak if you were me",
+])
+def test_advice_without_treatment_words_is_declined(question):
+    assert ask.is_dosing(question)
