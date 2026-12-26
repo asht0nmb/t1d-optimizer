@@ -4,6 +4,22 @@ What was wrong with the stored pump data, matched to Ashton's review notes, with
 
 "Needs a fetch" means the code is done and the column stays empty until the history is downloaded again (`V5_CUTOVER.md`).
 
+## Short answers to the questions in the notes
+
+**Can an override label sit alongside meal and correction?** Yes, now. Each bolus has separate yes or no columns: `has_meal`, `has_correction`, `is_auto` and `is_override`, plus `override_direction` and `override_delta` for how far it moved. A bolus with carbs, a correction and a raised dose carries all three. The old `bolus_category` allowed only one value, so an override hid the meal. It stays for old readers and new code should not use it. No pipeline rebuild was needed for this part, and `main.py upgrade` applies it to stored files.
+
+The notes said these needed a decision. Each was built with the choice below, and each can be changed in the record named.
+
+| To decide | Chosen | Why | Record |
+| --- | --- | --- | --- |
+| Which counts as time without insulin | Suspended time only | Control-IQ zero rates are the pump working as designed. They are still reported apart, because the pump's reductions are worth studying. | 0003 |
+| How to store a site change | One `site_changes` row per change, with its steps joined when up to 60 minutes apart | One event to count. The single steps stay in `events` for checking. | 0009 |
+| Keep or cut alarm acknowledgements | Keep pump and CGM ones alike, in `alarm_annunciations` | With code 434 they show which alerts went unanswered. They are kept out of `alarms`, so alarm counts don't change. | 0005 |
+| Where glucose gaps come from | Missing readings, 15 minutes or more | Out-of-range alerts, CgmUnavailable and connection state only explain a gap. They no longer create one. | 0008 |
+| What alerts 50 and 51 are | Control-IQ's own high and low alerts | The names in tconnectsync agree with the glucose readings around them. | 0005 |
+| How to handle ids shared between alarm types | Key every alarm by type and id | The same number means different things for an alarm, an alert and a CGM alert. | 0005 |
+| Which occlusion alarm counts | Both | They are two detections of the same fault. | 0005 |
+
 ## Ashton's notes
 
 | Note | What was found | Done | Record |

@@ -19,8 +19,6 @@ from core.schema import DERIVED_TABLES, TABLES
 
 __all__ = ["Finding", "audit", "render"]
 
-# The pump writes about 288 five-minute basal rows a day.
-_MAX_BASAL_ROWS_PER_DAY = 400
 _STACK = 3
 _COUNTER_TOLERANCE = 0.05
 
@@ -120,14 +118,15 @@ def _cgm(cgm: pd.DataFrame | None) -> list[Finding]:
     ]
 
 
-def _basal(basal: pd.DataFrame | None) -> list[Finding]:
+def _basal(basal: pd.DataFrame | None, hour_limit: int) -> list[Finding]:
     if not _has(basal, "timestamp", "pump_serial"):
         return []
-    days = basal.groupby([basal["pump_serial"], pd.to_datetime(basal["timestamp"]).dt.date]).size()
+    # About 12 rows an hour are normal. Whole days hide a clock set back an hour or two.
+    hours = basal.groupby([basal["pump_serial"], pd.to_datetime(basal["timestamp"], utc=True).dt.floor("h")]).size()
     return [_result(
-        "basal: no crowded days", (days > _MAX_BASAL_ROWS_PER_DAY).sum(), len(days),
-        "Pump days with far more basal rows than the pump writes. Either the pump's clock was "
-        "set back, which repeats hours, or the same day was stored under two time zones.",
+        "basal: no hour runs twice", (hours > hour_limit).sum(), len(hours),
+        "Pump hours with far more basal rows than the pump writes. Either the pump's clock was "
+        "set back, which repeats hours, or the same hour was stored under two time zones.",
         serious=False,
     )]
 
@@ -201,7 +200,8 @@ def _basal_counter(frames: dict[str, pd.DataFrame], max_hold_minutes: float) -> 
     return [_result(name, off, days, "Days where our basal differs from the pump's by over 5%.", serious=True)]
 
 
-def audit(frames: dict[str, pd.DataFrame], *, max_hold_minutes: float = 15.0) -> list[Finding]:
+def audit(frames: dict[str, pd.DataFrame], *, max_hold_minutes: float = 15.0,
+          repeated_hour_commands: int = 18) -> list[Finding]:
     """Run every check the given tables allow."""
     stored = {n: df for n, df in frames.items() if df is not None}
     return [
@@ -209,7 +209,7 @@ def audit(frames: dict[str, pd.DataFrame], *, max_hold_minutes: float = 15.0) ->
         *_required({n: df for n, df in stored.items() if n not in DERIVED_TABLES}),
         *_true_time(stored),
         *_cgm(stored.get("cgm")),
-        *_basal(stored.get("basal")),
+        *_basal(stored.get("basal"), repeated_hour_commands),
         *_basal_counter(stored, max_hold_minutes),
         *_boluses(stored.get("bolus"), stored.get("requests")),
         *_suspensions(stored.get("suspension")),

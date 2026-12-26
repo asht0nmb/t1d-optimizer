@@ -30,6 +30,7 @@ describe("format", () => {
   it("names alarms, including unmapped ones", () => {
     expect(alarmName("battery_shutdown")).toBe("Battery shutdown");
     expect(alarmName("unknown_12")).toBe("Unknown 12");
+    expect(alarmName("cgm_unavailable_alert")).toBe("CGM unavailable alert");
   });
   it("writes durations", () => {
     expect([40, 60, 95].map(duration)).toEqual(["40 min", "1 h", "1 h 35 min"]);

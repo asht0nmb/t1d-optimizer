@@ -78,7 +78,7 @@ export function alarmName(raw: string): string {
     .replace(/([a-z])([A-Z0-9])/g, "$1 $2")
     .replace(/_/g, " ")
     .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return (words.charAt(0).toUpperCase() + words.slice(1)).replace(/\bcgm\b/i, "CGM");
 }
 
 /** How a change between two periods reads. Not being able to tell is not "no change". */
