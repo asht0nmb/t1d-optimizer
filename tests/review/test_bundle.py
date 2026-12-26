@@ -43,6 +43,25 @@ class TestGaps:
         assert [(b - a).total_seconds() / 60 for a, b in gaps] == [60, 60]
 
 
+class TestComparisonReach:
+    """The earlier period may start before the review does, but not before the data."""
+
+    def bundle(self, first_day: str, count: int):
+        frames = build_tables()
+        frames = {k: v.iloc[0:0] for k, v in frames.items()} | {"cgm": readings(f"{first_day} 00:00", count * 288)}
+        return build_bundle(frames, config=CONFIG, end_date=dt.date(2026, 1, 28), days=14, origin="synthetic")
+
+    def test_data_before_the_review_is_used(self):
+        # 28 days of readings, 14 on show: the comparison is Jan 1 to Jan 14.
+        window = self.bundle("2026-01-01", 28)["windows"][-1]
+        assert (window["previous"]["start"], window["previous"]["end"]) == ("2026-01-01", "2026-01-14")
+
+    def test_one_day_short_is_not_compared(self):
+        window = self.bundle("2026-01-02", 27)["windows"][-1]
+        assert window["previous"] is None
+        assert window["previous_reason"] == "The data does not go back far enough to compare."
+
+
 class TestBasalSteps:
     HOLD = pd.Timedelta(minutes=15)
 

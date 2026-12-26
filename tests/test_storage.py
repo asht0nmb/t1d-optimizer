@@ -100,6 +100,16 @@ class TestCleanAll:
         assert not (tmp_path / storage.PARQUET_FILES["cgm"]).exists()
         assert not (tmp_path / ".fetch_state.json").exists()
 
+    def test_a_clean_fetch_keeps_the_old_files(self, tmp_path, monkeypatch):
+        folder = tmp_path / "processed"
+        monkeypatch.setattr(storage, "PROCESSED_DIR", folder)
+        assert storage.set_aside() is None
+        folder.mkdir()
+        (folder / "cgm.parquet").write_bytes(b"old")
+        kept = storage.set_aside()
+        assert not folder.exists()
+        assert (kept / "cgm.parquet").read_bytes() == b"old"
+
 
 # ---------------------------------------------------------------------------
 # fetch state

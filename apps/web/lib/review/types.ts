@@ -214,4 +214,6 @@ export interface ReviewBundle {
   findings: FindingsDoc | null;
   labels: FieldLabel[];
   columns: Column[];
+  /** Which format the pump tables were saved in. Absent for synthetic data. */
+  data_version?: { saved: number | null; current: number };
 }
