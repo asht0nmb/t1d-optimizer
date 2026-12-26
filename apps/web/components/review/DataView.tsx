@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Panel, HatchDefs, Swatch, useHatch, useWidth } from "@/components/review/parts";
 import { clock, clockTick, dayLabel, duration, gapName, pct } from "@/lib/review/format";
 import { linear } from "@/lib/review/geometry";
-import type { LabelStatus, ReviewBundle, ReviewDay } from "@/lib/review/types";
+import type { Column, LabelStatus, ReviewBundle, ReviewDay } from "@/lib/review/types";
 
 const sections: { status: LabelStatus; title: string; note: string }[] = [
   { status: "wrong", title: "Known to be wrong", note: "The stored values stand, but the name or the way rows were joined does not describe them." },
@@ -70,7 +71,7 @@ export function DataView({ bundle }: { bundle: ReviewBundle }) {
                         <span className="font-semibold">{l.title}</span>
                         <span className="block text-sm text-muted-foreground">{l.table === "all" ? "every table" : `${l.table} table`}, {l.field}</span>
                       </dt>
-                      <dd className="max-w-[70ch]">{l.note}</dd>
+                      <dd className="max-w-[70ch]">{l.note}{l.update ? <span className="mt-1 block"><strong className="font-semibold">Now, not yet confirmed:</strong> {l.update}</span> : null}</dd>
                     </div>
                   ))}
                 </dl>
@@ -79,6 +80,8 @@ export function DataView({ bundle }: { bundle: ReviewBundle }) {
           })}
         </div>
       </Panel>
+
+      <Columns columns={bundle.columns} />
 
       <Panel title="About this review">
         <p className="max-w-[70ch]">
@@ -89,6 +92,49 @@ export function DataView({ bundle }: { bundle: ReviewBundle }) {
         </p>
       </Panel>
     </div>
+  );
+}
+
+const statusText = { verified: "Checked", under_review: "Not checked yet", known_wrong: "Wrong" } as const;
+
+function Columns({ columns }: { columns: Column[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? columns : columns.filter((c) => c.status !== "verified" && c.name !== "timestamp_utc");
+  const tables = [...new Set(shown.map((c) => c.table))];
+  const checked = columns.filter((c) => c.status === "verified").length;
+  return (
+    <Panel
+      title="Every stored column"
+      note={`The import work checked the labels of ${checked} of ${columns.length} columns against stored data or the raw pump log. That is separate from a person reading them through.`}
+      action={
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="h-4 w-4" />
+          Include checked columns
+        </label>
+      }
+    >
+      <div className="border-t border-border">
+        {tables.map((t) => {
+          const rows = shown.filter((c) => c.table === t);
+          return (
+            <details key={t} className="border-b border-border py-2.5">
+              <summary className="cursor-pointer font-semibold outline-none focus-visible:underline">{t} ({rows.length})</summary>
+              <dl className="mt-2">
+                {rows.map((c) => (
+                  <div key={c.name} className="grid gap-x-8 py-2 md:grid-cols-[17rem_1fr]">
+                    <dt className="break-words">
+                      <span className="font-semibold">{c.name}</span>
+                      <span className="block text-sm text-muted-foreground">{statusText[c.status]}</span>
+                    </dt>
+                    <dd className="max-w-[70ch]">{c.label}{c.unit ? `, in ${c.unit}` : ""}.{c.note ? <span className="block text-muted-foreground">{c.note}</span> : null}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          );
+        })}
+      </div>
+    </Panel>
   );
 }
 

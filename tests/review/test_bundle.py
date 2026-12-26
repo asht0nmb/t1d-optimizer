@@ -200,7 +200,8 @@ class TestBundle:
     def test_no_identifier_reaches_the_file(self):
         tables = {k: v.assign(pump_serial="SECRET-SERIAL") for k, v in build_tables().items()}
         text = json.dumps(build_bundle(tables, config=CONFIG, origin="personal"))
-        for word in ("SECRET-SERIAL", "serial", "seqnum", "bolus_id"):
+        # The column list names these fields. Nothing may carry a value for one.
+        for word in ("SECRET-SERIAL", '"pump_serial":', '"seqnum":', '"bolus_id":'):
             assert word not in text
 
     def test_withheld_metric_says_why(self):

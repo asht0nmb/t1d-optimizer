@@ -18,6 +18,7 @@ from typing import Any
 import pandas as pd
 import yaml
 
+from core.field_labels import FIELDS
 from core.metrics.compare import compare_suites
 from core.metrics.preprocess import clean_cgm
 from core.metrics.registry import METRICS
@@ -282,6 +283,12 @@ def _gap_cause(
     return "unexplained"
 
 
+def _columns() -> list[dict]:
+    """Every stored column with its meaning and how far that has been checked."""
+    return [dict(table=table, name=f.name, label=f.label, unit=f.unit, status=f.status, note=f.note)
+            for table, fields in FIELDS.items() for f in fields]
+
+
 def load_labels() -> list[dict]:
     return yaml.safe_load(LABELS_PATH.read_text(encoding="utf-8"))
 
@@ -529,4 +536,5 @@ def build_bundle(
         meal_window=int(settings.meal_window_minutes),
         findings=findings,
         labels=load_labels(),
+        columns=_columns(),
     )

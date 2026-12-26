@@ -313,7 +313,7 @@ function DayChart({
         ))}
 
         {mark ? (
-          <text x={Math.min(x(mark.from) + 6, width - 110)} y={G - 8} className="chart-note" fontWeight="700" stroke="hsl(var(--card))" strokeWidth="5" paintOrder="stroke">Marked time</text>
+          <text x={Math.min(x(mark.from) + 6, width - 110)} y="22" className="chart-note" fontWeight="700" stroke="hsl(var(--card))" strokeWidth="5" paintOrder="stroke">Marked time</text>
         ) : null}
         {minute !== null ? <line x1={x(minute)} x2={x(minute)} y1="8" y2={axisTop} stroke="hsl(var(--foreground))" strokeOpacity="0.6" pointerEvents="none" /> : null}
         {reading ? <circle cx={x(reading[0])} cy={y(reading[1])} r="5" fill="hsl(var(--foreground))" stroke="hsl(var(--card))" strokeWidth="2" pointerEvents="none" /> : null}

@@ -35,14 +35,13 @@ export function OverviewView({ bundle }: { bundle: ReviewBundle }) {
 
       <section aria-label="Time in each glucose range" className="rounded-md border border-border bg-card p-4 sm:p-5">
         <BandBar bands={w.bands} labels />
-        <p className="mt-2"><LabelNote figure="glucose" labels={bundle.labels} /></p>
         <dl className="mt-5 grid gap-x-10 gap-y-4 border-t border-border pt-4 sm:grid-cols-3">
           {headline.map((id) => {
             const m = w.metrics.find((x) => x.id === id);
             if (!m) return null;
             return (
               <div key={id}>
-                <dt className="text-muted-foreground">{m.name}</dt>
+                <dt className="text-muted-foreground">{m.name} {id === "mean_glucose" ? <LabelNote figure="glucose" labels={bundle.labels} /> : null}</dt>
                 <dd className="text-2xl font-semibold">{fixed(m.value, m.digits, m.unit)}</dd>
                 <dd className="mt-0.5 text-muted-foreground">{m.value === null ? m.reason : m.definition}</dd>
               </div>
@@ -74,7 +73,7 @@ export function OverviewView({ bundle }: { bundle: ReviewBundle }) {
 }
 
 function change(w: ReviewWindow): string {
-  const diff = Math.round(w.bands!.tir) - Math.round(w.previous!.bands!.tir);
+  const diff = Math.round(w.bands!.tir - w.previous!.bands!.tir);
   const against = `the ${w.days} days before`;
   if (diff === 0) return `Time in range is the same as ${against}`;
   const verdict = w.previous!.changes.time_in_range?.verdict;

@@ -1,0 +1,12 @@
+@import "../app/globals.css";
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("../app/fonts/AtkinsonHyperlegibleNext.woff2") format("woff2");
+  font-weight: 200 800;
+}
+
+body {
+  font-family: "Atkinson Hyperlegible Next", sans-serif;
+  min-height: 100vh;
+}

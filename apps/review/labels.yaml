@@ -5,6 +5,8 @@
 #
 # status: wrong | missing | unchecked | fixed
 #   A field moves to "fixed" only after the owner has confirmed the correction.
+# update: what the import code now does about it. The status stays until the owner
+#   has confirmed the correction.
 # touches: ids of dashboard figures that depend on the field. Those figures
 #   carry a marker that opens this entry.
 - id: delivered_basal
@@ -13,6 +15,7 @@
   title: Delivered basal
   status: unchecked
   note: Two calculations exist and disagree. Basal was also counted while the pump was suspended. This dashboard stops counting during recorded suspensions.
+  update: There is now one calculation, core/insulin_delivery.py, and it leaves out suspensions.
   touches: [basal, tdd]
 - id: basal_rates
   table: basal
@@ -20,6 +23,7 @@
   title: Profile and algorithm basal rates
   status: missing
   note: Only the final commanded rate was kept, so what Control-IQ changed relative to the programmed profile cannot be shown.
+  update: The import code now keeps these. They fill in once the data is pulled again.
   touches: [profile_rate]
 - id: override_label
   table: requests
@@ -27,6 +31,7 @@
   title: Override as its own label
   status: wrong
   note: A bolus is labeled either as a meal or as an override. An overridden meal bolus loses its meal label.
+  update: Meal, correction, automatic and override are now separate labels, so an override keeps its meal label. This dashboard uses them.
   touches: [bolus_split]
 - id: ratios
   table: requests
@@ -34,6 +39,7 @@
   title: Ratios at the time of the bolus
   status: missing
   note: The carb ratio and correction factor used for each bolus were dropped on import.
+  update: The import code now keeps these. They fill in once the data is pulled again.
   touches: []
 - id: cartridge_volume
   table: suspension
@@ -41,6 +47,7 @@
   title: Insulin at suspend
   status: wrong
   note: Described as insulin on board. It appears to be the insulin left in the cartridge. This dashboard does not show it.
+  update: Renamed to cartridge_units_at_suspend.
   touches: []
 - id: suspension_pairs
   table: suspension
@@ -48,6 +55,7 @@
   title: Suspend and resume pairing
   status: wrong
   note: A resume whose suspend happened before the fetch window was discarded, and a suspension still open at sync stayed open for good.
+  update: Pairs are now rebuilt from the full history. Rows already stored keep the old pairing until the data is pulled again.
   touches: [suspensions, basal]
 - id: cgm_gap_source
   table: cgm_gaps
@@ -55,6 +63,7 @@
   title: Where glucose gaps come from
   status: wrong
   note: Gaps were built from out-of-range alerts alone. This dashboard measures them from missing readings instead.
+  update: The cgm_gaps table is now built from missing readings too.
   touches: [gaps]
 - id: cgm_status
   table: cgm
@@ -62,6 +71,7 @@
   title: Reading status
   status: missing
   note: The flag that marks a reading as above or below the sensor's range was dropped, so an extreme reading looks like an exact one.
+  update: The import code now keeps this flag. It fills in once the data is pulled again.
   touches: [glucose]
 - id: pump_alerts_50_51
   table: alarms
@@ -83,6 +93,7 @@
   title: Pump malfunctions
   status: missing
   note: Malfunction events were never read, so a suspension caused by one has no cause attached.
+  update: The import code now reads these. They fill in once the data is pulled again.
   touches: [alarms, suspensions]
 - id: retired_pump_doubles
   table: all

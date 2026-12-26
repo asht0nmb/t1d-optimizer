@@ -34,16 +34,11 @@ def test_pump_status_keeps_the_pumps_iob_and_basal_so_far():
     assert row["timestamp_utc"] == pd.Timestamp("2031-01-15 16:05", tz="UTC")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug, owned by the data foundation thread: builders.py reads a property "
-    "named 'abc'; tconnectsync decodes battery from the MSB/LSB fields. Confirm the "
-    "field name against one raw code-81 event, then remove this marker."))
-def test_pump_status_battery_follows_tconnectsyncs_decoding():
-    # tconnectsync: (256 * (MSB - 14) + LSB) / (3 * 256) -> (256 + 128) / 768 = 0.5
+def test_pump_status_battery_uses_the_name_tandem_sends():
+    """Real responses call it ``abc``, not the names tconnectsync looks for."""
     row = tables(raw(81, 1, at(5), dailyTotalBasal=6.4, lastBasalRate=0.8, iob=1.5,
-                     batteryChargePercentMSBRaw=15, batteryChargePercentLSBRaw=128,
-                     batteryLipoMilliVolts=4000))["pump_status"].iloc[0]
-    assert row["battery_percent"] == pytest.approx(50.0)
+                     abc=50, liPoMV=4000))["pump_status"].iloc[0]
+    assert row["battery_percent"] == 50
 
 
 # ------------------------------------------------------- alarm_annunciations
