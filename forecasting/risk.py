@@ -1,8 +1,8 @@
 """Will glucose go low? A question about lows, asked directly.
 
 Average-error models pull toward the middle and read lows poorly. A classifier
-on "lowest reading in the next hour is under 70" is scored on whether the days
-it ranks highest really are the low ones.
+on "a reading in the next hour is under 70" is scored by average precision:
+whether the moments it ranks as most at risk are the ones that went low.
 """
 
 from __future__ import annotations

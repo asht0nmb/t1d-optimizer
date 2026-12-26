@@ -76,6 +76,7 @@ def test_glucose_is_unknown_rather_than_zero_while_the_correction_factor_is():
     settings = pd.DataFrame({"isf": np.nan, "carb_ratio": 4.2}, index=g.index)
     out = add_physiology(g, settings, CFG)
     assert out["deviation"].isna().all()
+    assert out["unexplained"].isna().all()
     assert not out["insulin_known"].any()
 
 

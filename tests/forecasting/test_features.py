@@ -25,7 +25,7 @@ def grid(n=400):
     g["suspect"], g["mode"] = False, "normal"
     g["isf"], g["carb_ratio"] = 20.0, 4.2
     g["iob"], g["cob"] = 2.0, 10.0
-    g["insulin_effect"], g["carb_effect"], g["deviation"] = -3.0, 3.0, 0.5
+    g["insulin_effect"], g["carb_effect"], g["deviation"], g["unexplained"] = -3.0, 3.0, 0.5, -2.5
     g["insulin_known"] = True
     return g
 

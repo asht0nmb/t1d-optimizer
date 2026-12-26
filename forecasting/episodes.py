@@ -1,9 +1,12 @@
-"""Retrospective episodes: stretches of glucose rise that insulin does not explain.
+"""Retrospective episodes: stretches of glucose rise that the insulin and carb model does not explain.
 
-Deviation (observed change minus the change insulin accounts for) is summed over
-a trailing window. When the sum passes a threshold an episode opens. Each one is
-then checked against logged carbs, so what comes out is a list of rises with
-carbs and a list without. Recorded as observations, with no claim about cause.
+The per-step unexplained change (observed change minus the modelled effect of
+insulin and of logged carbs) is first measured against its own trailing 24-hour
+median, because over long periods it runs above zero (see the README). The excess
+is summed over a window; when the sum passes a threshold an episode opens. Each
+episode is then checked against logged carbs nearby, so the output separates
+rises with carbs logged from rises without. These are observations with no claim
+about cause: an unlogged meal, a failing site, illness and stress all look alike.
 """
 
 from __future__ import annotations
@@ -15,10 +18,17 @@ from forecasting.config import PatternConfig
 from forecasting.evaluate import episodes as _runs
 
 
+def excess_unexplained(g: pd.DataFrame) -> pd.Series:
+    """Unexplained change per step above its trailing 24-hour median."""
+    u = g["unexplained"]
+    return u - u.rolling(288, min_periods=144).median()
+
+
 def unexplained_rises(g: pd.DataFrame, cfg: PatternConfig) -> pd.DataFrame:
     """One row per episode, with the carbs and override insulin around it."""
     steps = cfg.rise_window_minutes // 5
-    summed = g["deviation"].rolling(steps, min_periods=steps).sum()
+    excess = excess_unexplained(g)
+    summed = excess.rolling(steps, min_periods=steps).sum()
     flag = (summed >= cfg.rise_deviation_mgdl).to_numpy() & ~g["suspect"].to_numpy()
     back, fwd = cfg.carb_lookback_minutes // 5, cfg.carb_lookahead_minutes // 5
     rows = []

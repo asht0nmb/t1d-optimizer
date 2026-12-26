@@ -57,7 +57,11 @@ def add_physiology(grid: pd.DataFrame, settings: pd.DataFrame, cfg: ForecastConf
     absorbed = np.concatenate([[0.0], g["cob"].to_numpy()[:-1]]) + g["carbs"].to_numpy() - g["cob"].to_numpy()
     g["carb_effect"] = absorbed * g["isf"] / g["carb_ratio"]
     g["deviation"] = g["bg"].ffill(limit=1).diff() - g["insulin_effect"]
+    # What neither insulin nor logged carbs account for. Its long-run mean is not
+    # zero (see docs/forecasting/README.md), so pattern code compares it with a
+    # trailing median rather than with zero.
+    g["unexplained"] = g["deviation"] - g["carb_effect"]
     known = pd.Series(g["basal_known"].astype(float)).rolling(int(cfg.dia_hours * 12), min_periods=1).mean()
     g["insulin_known"] = (known >= 0.9) & g["isf"].notna()
-    g.loc[~g["insulin_known"], ["iob", "insulin_effect", "deviation"]] = np.nan
+    g.loc[~g["insulin_known"], ["iob", "insulin_effect", "deviation", "unexplained"]] = np.nan
     return g
