@@ -320,7 +320,13 @@ def _daily_glucose(clean, local: pd.Series, days: list[dt.date], tz: str) -> pd.
         lo, hi = windows.local_day_bounds(day, tz=tz)
         expected = (hi - lo).total_seconds() / 60 / GRID_MINUTES
         rows.append(
-            {"date": day, "coverage_pct": min(100 * len(values) / expected, 100.0), **_panel(values)}
+            {
+                "date": day,
+                "coverage_pct": min(100 * len(values) / expected, 100.0),
+                **_panel(values),
+                "lbgi": risk_indices.lbgi(values) if len(values) else np.nan,
+                "hbgi": risk_indices.hbgi(values) if len(values) else np.nan,
+            }
         )
     return pd.DataFrame(rows)
 

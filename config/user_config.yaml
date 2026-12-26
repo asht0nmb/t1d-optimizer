@@ -57,6 +57,7 @@ metrics:
   meal_baseline_max_age_minutes: 15   # oldest reading usable as the starting glucose
   meal_min_coverage_pct: 70           # CGM needed after a meal
   meal_min_count: 5                   # meals needed before a summary is shown
+  compare_min_days: 7                 # good days each period needs before two are compared
 
 site_change_detection:
   # Minutes after a battery shutdown alarm during which a logged site_change is
