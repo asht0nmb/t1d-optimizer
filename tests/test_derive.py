@@ -223,6 +223,16 @@ def test_a_join_of_the_same_session_after_a_restart_is_not_a_new_session():
     assert len(out) == 1
 
 
+def test_a_g7_sensor_joined_again_is_the_same_session():
+    """A G7 sensor sends a signature and no start time."""
+    out = sessions(
+        raw(394, 1, at(0), sessionSignature=77),
+        raw(394, 2, at(600), sessionSignature=77),
+        raw(394, 3, at(3 * 1440), sessionSignature=88),
+    )
+    assert len(out) == 2
+
+
 # ---------------------------------------------------------------- site changes
 
 def cartridge(seq, minutes, units=200.0):

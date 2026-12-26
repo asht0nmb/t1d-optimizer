@@ -411,7 +411,7 @@ def derive_site_changes(events: pd.DataFrame | None, config: dict) -> pd.DataFra
         if groups:
             last, last_at = groups[-1][-1]
             in_order = _STEP_ORDER[event["event_subtype"]] >= _STEP_ORDER[last["event_subtype"]]
-            if in_order and at - last_at <= window:
+            if in_order and pd.Timedelta(0) <= at - last_at <= window:
                 groups[-1].append((event, at))
                 continue
         groups.append([(event, at)])
