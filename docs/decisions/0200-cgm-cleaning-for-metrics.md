@@ -28,6 +28,8 @@ Metrics that compare readings a fixed time apart also need an even 5-minute grid
 
 The pump's clock is set by hand, so it can jump. Once every reading in a window has `timestamp_utc`, that true time is used for duplicates, gaps, episodes and every metric based on elapsed time. The day and the time of day always come from `timestamp`, the clock shown on the pump. If any reading lacks `timestamp_utc`, `timestamp` is used for both. Meals use true time only when requests and CGM both have it.
 
+Copies are dropped whichever pump logged them, since one person wears one sensor. When a reading carries a `glucose_status`, `high` counts as 400, `low` as 40 and `do_not_show` is dropped.
+
 Every removal and clip is counted and returned as data quality.
 
 ## Known-answer tests

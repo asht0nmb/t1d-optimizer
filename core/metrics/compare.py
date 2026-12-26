@@ -121,8 +121,11 @@ def compare_suites(
     changes: dict[str, MetricChange] = {}
     p_values: dict[str, float] = {}
     for table, daily_totals in ((_GLUCOSE, _glucose_days), (_INSULIN, _insulin_days)):
-        a, b = daily_totals(before, settings), daily_totals(after, settings)
+        all_a, all_b = daily_totals(before, settings), daily_totals(after, settings)
         for key, formula in table.items():
+            a, b = all_a, all_b
+            if key == "auto_bolus_share":  # days with an unlabelled dose can't count
+                a, b = (d[d["auto_bolus_units"].notna()] for d in (a, b))
             changes[key], p = _change(key, formula, before, after, a, b, settings)
             if p is not None:
                 p_values[key] = p

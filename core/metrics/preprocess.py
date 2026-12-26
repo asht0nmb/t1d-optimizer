@@ -56,16 +56,20 @@ def clean_cgm(
     ).dropna(subset=["timestamp", "_wall"])
     limits = {"sensor_low": settings.sensor_low, "sensor_high": settings.sensor_high}
     usable = clean_rows(rows, near_duplicate_seconds=0, **limits)
+    # One person wears one sensor, so copies logged by a second pump go too.
     kept = clean_rows(
-        rows, near_duplicate_seconds=settings.duplicate_window_seconds, **limits
+        rows.drop(columns="pump_serial", errors="ignore"),
+        near_duplicate_seconds=settings.duplicate_window_seconds,
+        **limits,
     )
     raw = pd.to_numeric(usable["bg_mgdl_raw"], errors="coerce")
+    changed = raw != usable["bg_mgdl"]
     out = pd.DataFrame({"ts": kept["timestamp"], "wall": kept["_wall"], "bg": kept["bg_mgdl"].astype(float)})
     return out, CleaningCounts(
         raw_rows=len(cgm),
         no_reading_dropped=len(cgm) - len(usable),
-        clipped_low=int(((raw < settings.sensor_low) & (raw > 0)).sum()),
-        clipped_high=int((raw > settings.sensor_high).sum()),
+        clipped_low=int((changed & (usable["bg_mgdl"] == settings.sensor_low)).sum()),
+        clipped_high=int((changed & (usable["bg_mgdl"] == settings.sensor_high)).sum()),
         duplicates_dropped=len(usable) - len(kept),
     )
 

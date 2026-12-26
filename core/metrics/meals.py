@@ -23,9 +23,12 @@ def _group_requests(requests: pd.DataFrame, merge_minutes: float) -> list[pd.Dat
     """Requests with carbs, grouped by distance from the first of each meal."""
     carbs = pd.to_numeric(requests["carbs_g"], errors="coerce").fillna(0)
     rows = requests.assign(carbs_g=carbs)[carbs > 0].copy()
+    keys = [k for k in ("pump_serial", "bolus_id") if k in rows.columns]
+    if "bolus_id" in keys:
+        rows = rows[~rows.duplicated(keys) | rows["bolus_id"].isna()]
     rows["_wall"] = pd.to_datetime(rows["timestamp"], utc=True)
     rows["timestamp"] = true_time(rows)
-    rows = rows.sort_values("timestamp").reset_index(drop=True)
+    rows = rows.dropna(subset=["timestamp"]).sort_values("timestamp").reset_index(drop=True)
     first, groups, n = None, [], -1
     for t in rows["timestamp"]:
         if first is None or (t - first).total_seconds() / 60 > merge_minutes:

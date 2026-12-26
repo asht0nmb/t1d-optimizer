@@ -16,11 +16,14 @@ The existing daily total held each basal rate until the next record. A few non-z
 
 - Each pump's records are taken in time order. A rate runs until the next record or for `basal_max_hold_minutes`, whichever comes first. Time after that is unknown.
 - A record marked suspended runs until the next record, since it adds no insulin.
-- Time inside a suspension is removed from delivery. One with no resume time ends at the pump's next command above zero, because stale open ones are a known data fault. If there is none, it runs to the end of the window.
+- Time inside a suspension is removed from delivery. One with no resume time ends at the next command above zero from any pump, because stale open ones are a known data fault. If there is none, it counts for 15 minutes and the time after is unknown, since the record may simply have stopped.
 - The calculation itself is `core.insulin_delivery.basal_segments`, shared with the data layer.
-- Records are split at local midnight.
+- A stopped pump stops counting once another pump delivers.
+- A day on which two pumps both deliver for more than 15 minutes is not complete, since nothing says which one was worn.
+- Lengths are measured in true time once every command and suspension has it. Days are split at midnight on the pump's clock, as for boluses.
 - Bolus units are what was delivered, on the day the bolus completed.
-- Automatic correction units come from boluses whose request is marked `auto`.
+- A day with a bolus of unknown size is not complete.
+- Automatic correction units come from boluses whose request is marked `auto`. A day with a dose that has no label is left out of the automatic share.
 - Carbs are what was entered in the pump, not what was eaten.
 
 ## Known-answer tests
@@ -30,6 +33,9 @@ The existing daily total held each basal rate until the next record. A few non-z
 | 1.2 u/h every 5 minutes all day | 28.8 u, 0 unknown minutes |
 | 1.2 u/h once, then nothing | 0.3 u, the rest of the day unknown |
 | 1.2 u/h all day, suspended 10:00 to 12:00 | 26.4 u |
+| 1 u/h, suspended at 12:00 and never resumed, no later records | 15 minutes at zero, then unknown |
+| old pump suspended at 10:00, new pump delivers from 11:00 | 60 minutes with no basal |
+| two pumps at 1 u/h all day | not complete |
 | 1.2 u/h set at 23:55 the day before | the new day starts at 1.2 u/h |
 
 ## Alternatives considered
