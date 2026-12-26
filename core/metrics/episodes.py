@@ -24,7 +24,10 @@ _KINDS = {
 
 
 def find_episodes(times: pd.DatetimeIndex, values: np.ndarray, *, tz: str) -> pd.DataFrame:
-    """Return one row per episode from a gridded series (see ``to_grid``)."""
+    """Return one row per episode from a gridded series (see ``to_grid``).
+
+    ``times`` labels each point with the clock that decides the time of day.
+    """
     local = times.tz_convert(tz)
     rows = []
     for kind, test in _KINDS.items():

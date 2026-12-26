@@ -30,7 +30,7 @@ The two periods are combined as in Welch's t-test. The interval is `change ± t(
 
 **Size.** For time in range only, `large_enough_to_matter` says whether the change is at least 5 percentage points, the consensus threshold for one person (Battelino 2023, panel 4). Being clear and being large are separate questions.
 
-**Withheld or refused.** Overlapping periods raise `ValueError`. If neither period varies from day to day, a change of 0 is `within_usual_variation` and any other change is withheld.
+**Withheld or refused.** Overlapping periods raise `ValueError`. If neither period varies from day to day, a change of 0 is `within_usual_variation` with no interval and any other change is withheld. Two periods with no very low readings do not prove the risk is exactly equal.
 
 **Cautions** list what could make the periods unlike each other: a CGM coverage gap over 10 points, days with two pumps, and metrics that rest on unverified labels.
 

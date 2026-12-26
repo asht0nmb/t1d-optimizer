@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-__all__ = ["HIGH_VALUE", "LOW_VALUE", "clean_cgm"]
+__all__ = ["SENSOR_MAX", "SENSOR_MIN", "clean_cgm"]
 
 # Dexcom's reporting range. A reading outside it counts as the nearest end.
 SENSOR_MIN = 40.0
@@ -59,9 +59,12 @@ def clean_cgm(
     return _drop_near_duplicates(out, near_duplicate_seconds)
 
 
-def _drop_near_duplicates(df: pd.DataFrame, seconds: int) -> pd.DataFrame:
-    df = df.sort_values("timestamp", kind="stable").reset_index(drop=True)
-    stamps = pd.to_datetime(df["timestamp"], utc=True).tolist()
+def _drop_near_duplicates(df: pd.DataFrame, seconds: float) -> pd.DataFrame:
+    # The pump clock repeats an hour when it is set back, so use true time.
+    has_utc = "timestamp_utc" in df.columns and df["timestamp_utc"].notna().all()
+    when = pd.to_datetime(df["timestamp_utc" if has_utc else "timestamp"], utc=True)
+    df = df.assign(_when=when).sort_values("_when", kind="stable").reset_index(drop=True)
+    stamps = df.pop("_when").tolist()
     late = (
         df["backfilled"].fillna(False).astype(bool).tolist()
         if "backfilled" in df.columns

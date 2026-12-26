@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from core.metrics.preprocess import GRID_MINUTES, clean_cgm, to_grid
+from core.metrics.preprocess import GRID_MINUTES, clean_cgm, has_true_time, to_grid, true_time
 from core.metrics.settings import MetricSettings
 
 MEAL_COLUMNS = [
@@ -15,11 +15,16 @@ MEAL_COLUMNS = [
 ]
 
 
+def _without_true_time(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    return None if df is None else df.drop(columns="timestamp_utc", errors="ignore")
+
+
 def _group_requests(requests: pd.DataFrame, merge_minutes: float) -> list[pd.DataFrame]:
     """Requests with carbs, grouped by distance from the first of each meal."""
     carbs = pd.to_numeric(requests["carbs_g"], errors="coerce").fillna(0)
     rows = requests.assign(carbs_g=carbs)[carbs > 0].copy()
-    rows["timestamp"] = pd.to_datetime(rows["timestamp"], utc=True)
+    rows["_wall"] = pd.to_datetime(rows["timestamp"], utc=True)
+    rows["timestamp"] = true_time(rows)
     rows = rows.sort_values("timestamp").reset_index(drop=True)
     first, groups, n = None, [], -1
     for t in rows["timestamp"]:
@@ -46,6 +51,9 @@ def meal_table(
     ):
         return pd.DataFrame(columns=MEAL_COLUMNS)
 
+    # Meals and glucose must be on one clock: true time only when both have it.
+    if cgm is None or not (has_true_time(cgm) and has_true_time(requests)):
+        cgm, requests = _without_true_time(cgm), _without_true_time(requests)
     clean, _ = clean_cgm(cgm, settings)
     x = clean["ts"].astype("int64").to_numpy()
     y = clean["bg"].to_numpy(dtype=float)
@@ -57,7 +65,7 @@ def meal_table(
     for i, (start, group) in enumerate(zip(starts, meals)):
         t0 = start.as_unit("ns").value
         row = {
-            "meal_start": start.tz_convert(tz),
+            "meal_start": group["_wall"].iloc[0].tz_convert(tz),
             "carbs_g": float(group["carbs_g"].sum()),
             "n_requests": len(group),
             "bolus_units": _delivered(group, bolus),
