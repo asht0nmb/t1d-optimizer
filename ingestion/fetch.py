@@ -11,7 +11,7 @@ from .builders import build_all, build_pump_settings_df
 from .client import fetch_pump_events, get_api, get_pump_metadata
 from .redaction import mask_serial
 from .enrich import load_config
-from .derive import rebuild_derived
+from .derive import known_clock_changes, rebuild_derived
 from .pipeline_version import PIPELINE_VERSION
 from .raw_log import RawArchive, clock_changes, parse_events
 from . import storage as store
@@ -144,7 +144,10 @@ def run_day_fetch(date_str: str) -> None:
         logger.info("No events returned for %s", date_str)
         return
 
-    dfs = build_all(fetched.events, serial, config, fetched.clock_changes)
+    dfs = build_all(
+        fetched.events, serial, config,
+        known_clock_changes(store._default_storage(), serial, fetched.clock_changes),
+    )
     save_built(dfs, serial, config)
 
     logger.info("Day fetch complete for %s", date_str)
@@ -175,7 +178,10 @@ def _process_pump(
         archive.save(serial, window_start, window_end, window)
 
     config = config or {}
-    dfs = build_all(events, serial, config, fetched.clock_changes)
+    dfs = build_all(
+        events, serial, config,
+        known_clock_changes(store._default_storage(), serial, fetched.clock_changes),
+    )
     if pump is not None:
         dfs["pump_settings"] = build_pump_settings_df(pump)
     save_built(dfs, serial, config)

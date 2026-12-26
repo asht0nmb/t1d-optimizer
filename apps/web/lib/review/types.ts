@@ -141,6 +141,7 @@ export interface Fact {
   unit: string | null;
   display: string;
   n: number | null;
+  n_unit?: string;
   window?: unknown;
   source?: string | null;
   method?: string | null;
@@ -156,6 +157,8 @@ export interface Finding {
   fact_ids: string[];
   examples: { start: string; end: string; note?: string | null }[];
   caveats: string[];
+  /** The pump settings in force then, as recorded. Context, not advice. */
+  settings_in_effect?: string | null;
 }
 
 /** Written by insights.review.build_review. */
@@ -164,13 +167,14 @@ export interface FindingsDoc {
   origin: string;
   facts: Record<string, Fact>;
   findings: Finding[];
-  not_enough_data: { kind: string; reason: string }[];
+  not_enough_data: { id: string; reason: string }[];
   narrative?: {
     author: string;
     overview: string;
     items: { finding_id: string; text: string; fact_ids: string[] }[];
     withheld_count: number;
   } | null;
+  boundary?: string;
   data_quality?: { usable: boolean; notes: string[] } | null;
 }
 
@@ -182,7 +186,18 @@ export interface FieldLabel {
   title: string;
   status: LabelStatus;
   note: string;
+  /** What the import code now does about it, before anyone has confirmed it. */
+  update?: string;
   touches: string[];
+}
+
+export interface Column {
+  table: string;
+  name: string;
+  label: string;
+  unit: string;
+  status: "verified" | "under_review" | "known_wrong";
+  note: string;
 }
 
 export interface ReviewBundle {
@@ -198,4 +213,5 @@ export interface ReviewBundle {
   meal_window: number;
   findings: FindingsDoc | null;
   labels: FieldLabel[];
+  columns: Column[];
 }

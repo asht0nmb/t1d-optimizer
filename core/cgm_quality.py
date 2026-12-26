@@ -31,8 +31,9 @@ def clean_cgm(
     * status ``do_not_show`` is excluded
     * a zero with no status is excluded: it stands for a high or a low and
       nothing in the row says which
-    * a reading less than ``near_duplicate_seconds`` after the previous one on
-      the same pump is a second copy; the live copy wins over the backfilled
+    * a reading less than ``near_duplicate_seconds`` after the previous one is a
+      second copy, even from another pump: one person wears one sensor. The
+      live copy wins over the backfilled one
 
     The untouched value is kept in ``bg_mgdl_raw``.
     """
@@ -70,16 +71,12 @@ def _drop_near_duplicates(df: pd.DataFrame, seconds: float) -> pd.DataFrame:
         if "backfilled" in df.columns
         else [False] * len(df)
     )
-    pumps = df["pump_serial"].tolist() if "pump_serial" in df.columns else [None] * len(df)
     limit = pd.Timedelta(seconds=seconds)
     kept: list[int] = []
-    last: dict[object, int] = {}  # pump -> position in ``kept``
-    for i, (ts, is_late, pump) in enumerate(zip(stamps, late, pumps)):
-        slot = last.get(pump)
-        if slot is not None and ts - stamps[kept[slot]] < limit:
-            if late[kept[slot]] and not is_late:
-                kept[slot] = i
+    for i, (ts, is_late) in enumerate(zip(stamps, late)):
+        if kept and ts - stamps[kept[-1]] < limit:
+            if late[kept[-1]] and not is_late:
+                kept[-1] = i
             continue
-        last[pump] = len(kept)
         kept.append(i)
-    return df.iloc[sorted(kept)].reset_index(drop=True)
+    return df.iloc[kept].reset_index(drop=True)

@@ -672,6 +672,8 @@ def build_pump_status_df(
             "iob_units": _float(e, "iob"),
             "basal_units_today": _float(e, "dailyTotalBasal"),
             "last_basal_rate": _float(e, "lastBasalRate"),
+            # Tandem sends the percentage as "abc". tconnectsync looks for two
+            # other fields that real responses do not contain.
             "battery_percent": _float(e, "abc"),
         }
         for e in events if isinstance(e, LidDailyBasal)

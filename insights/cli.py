@@ -30,11 +30,9 @@ def review(args) -> int:
         source, origin = synthetic.patient(
             args.synthetic, size, seed=1, days=args.days, end_date=end), "synthetic"
     else:
-        from pathlib import Path
+        from ingestion.view_data import load_frames
 
-        from core.storage import ParquetStorage
-
-        source, origin = ParquetStorage(Path("data/processed")), "personal"
+        source, origin = load_frames("enriched", config), "personal"
     client = _client(cfg, args.no_model)
     try:
         document = build_review(
