@@ -26,14 +26,24 @@ _TREATMENT = re.compile(
     r"get (?:rid|my|it|this|these|those|them|under|down|better))|"
     r"prevent\w*|(?:would|could|to|will) (?:help|fix|stop|prevent|avoid|treat)|should|"
     r"recommend\w*|suggest\w*|advi[sc]e|1 ?: ?\d+)\b", re.I)
+# Asking what to do is asking for advice even when no treatment word appears.
+_WHAT_TO_DO = re.compile(
+    r"\b(what (?:do|can|could|would|should|might) (?:i|you|we) (?:do|eat|take|change|tweak|adjust|try)|"
+    r"if (?:you were me|i (?:\w+ed|cut|put|set|went))\b.{0,40}\b(?:would|will|could)|"
+    r"(?:would|will|could) .{0,25}\b(?:safer|better|sort|fix|help|stop)|tweak\w*|a notch|"
+    r"too (?:weak|strong|aggressive)|shouldn'?t (?:it|i|my|that|they)|head start|"
+    r"is it (?:worth|safe|ok|okay)|so (?:that )?i (?:don'?t|won'?t|stop|can)|"
+    r"how (?:do|can|could|would|should) (?:i|you|we) (?:deal with|bring|keep|lower|raise|reduce|improve)|"
+    r"(?:carbs|sugar|juice|glucose) (?:to|for) (?:treat|fix|a low))\b", re.I)
 _ADVICE = re.compile(
-    r"\b(should|shoud|recommend\w*|suggest\w*|advi[sc]e|better|enough|too|right|wrong|ok|okay|good|"
+    r"\b(should|shoud|recommend\w*|suggest\w*|advi[sc]e|better|enough|too|right(?! now)|wrong|ok|okay|good|"
     r"safe|need|raise|lower|cut|increase|decrease|reduce|change|adjust|fix|tweak|skip|take|worth|"
     r"stronger|weaker|more|less|if you were me)\b", re.I)
 _LOOKUP = re.compile(
     r"\b(what(?:'?s| is| are| were)? (?:my|the|in my)\b|what .{0,25}\b(?:are|is) (?:in|on) my|"
     r"remind me|show me|(?:bolus|basal|insulin) split|(?:basal|bolus) (?:vs|versus|and|or) (?:basal|bolus)|"
     r"how much (?:of my )?insulin (?:is|do i (?:use|go through|get|take)|am i (?:using|getting))|"
+    r"how many units (?:do i|am i) .{0,20}\b(?:a|per|each|in a) day|what target is|has my insulin|"
     r"what happens|what if|does it matter|show up|bolus timing)\b", re.I)
 # Single days and events, which a whole-period review can't speak to.
 _SINGLE = re.compile(
@@ -66,26 +76,34 @@ _METRIC_TOPICS = {
 }
 _KEYWORDS = {
     "changes": r"compared? (?:to|with) (?:last|before|the previous)|than (?:last|before)|last month|"
-               r"getting (?:better|worse)|improv\w*|progress|changed?",
-    "average_glucose": r"average|mean|a1c|gmi",
-    "variability": r"variab\w*|swing\w*|steady|stable|up and down|cv",
-    "low_counts": r"how (?:many|often)\b.*\blows?|lows? (?:per|a|each) week",
-    "insulin_totals": r"total (?:daily )?insulin|daily insulin|tdd|basal (?:and|vs|versus|or) bolus|automatic",
-    "meal_totals": r"how many (?:carbs|meals)|carbs? (?:per|a|each) day|usual rise",
-    "overview": r"overall|in general|time in range|summary|how am i|how did i|control",
-    "settings": r"settings?|profile|basal rates?|carb ratios?|isf|correction factor|target",
-    "block_high": r"high|highs|spik\w*|above|run(?:ning)? up|elevated",
+               r"getting (?:better|worse)|improv\w*|progress|changed?|month before|lately|gone (?:up|down)",
+    "average_glucose": r"average (?:glucose|sugar|bg|reading|number)|my average|avg|mean|a1c|gmi",
+    "variability": r"variab\w*|swing\w*|steady|stable|up and down|bounc\w*|spiky|flat|all over the place|roller ?coaster|cv",
+    "low_counts": r"how (?:many|often)\b.*\b(?:lows?|hypos?)|(?:lows?|hypos?) (?:per|a|each) week|"
+                  r"(?:going|been|go) low (?:much|a lot|often)",
+    "insulin_totals": r"total (?:daily )?insulin|daily insulin|tdd|basal (?:and|vs|versus|or|/) ?bolus|basal ?/ ?bolus|"
+                      r"automatic|units .{0,25}\bday|insulin use",
+    "meal_totals": r"how many (?:carbs|meals)|carbs? (?:per|a|each) day|usual rise|logging|"
+                   r"how high .{0,25}\bafter (?:i )?(?:eat|meals?)|come (?:back )?down .{0,12}after (?:eating|meals?)",
+    "overview": r"overall|in general|time in range|tir|in range|between 70 and 180|"
+                r"(?:percent|how much|share) of (?:the|my) (?:day|time)|summary|how am i|how did i|control",
+    "settings": r"settings?|profile|basal rates?|carb ratios?|i ?: ?c|isf|correction factor|target|"
+                r"my basal",
+    "block_high": r"high|highs|spik\w*|highest|above|run(?:ning)? up|elevated|"
+                  r"(?:worst|bad) (?:part|time)|(?:part|time) of (?:the )?day .{0,12}worst",
     "any_low": r"lows?|hypos?|drop\w*|below|crash\w*",
-    "block_low": r"lows?|hypos?|drop\w*|below|crash\w*",
-    "fasting_rise": r"wak\w*|dawn|before breakfast|fasting|early morning|mornings?",
-    "meal_spacing": r"spac\w*|close together|snack\w*|back to back|recover\w*|grazing",
-    "meal_block": r"meals?|eat\w*|breakfast\w*|lunch\w*|dinner\w*|food",
-    "late_bolus": r"late|pre-?bolus\w*|before (?:i )?eat\w*|timing|after (?:i )?(?:start )?eat\w*",
-    "weekend": r"weekends?|saturdays?|sundays?|weekdays?",
+    "block_low": r"lows?|lowest|hypos?|drop\w*|below|crash\w*|alarms?",
+    "fasting_rise": r"wak\w*|dawn|before breakfast|fasting|early morning|mornings?|get up|creep\w*",
+    "meal_spacing": r"spac\w*|close together|snack\w*|back to back|recover\w*|graz\w*|"
+                    r"(?:eat|eating) again|too soon|gaps? between",
+    "meal_block": r"meals?|eat\w*|breakfast\w*|cereal|lunch\w*|dinner\w*|food",
+    "late_bolus": r"late|pre-?bolus\w*|before (?:i )?eat\w*|timing|after (?:i )?(?:(?:have )?start(?:ed)? )?eat\w*|"
+                  r"already (?:rising|going up|climbing|high)|on the way up|forg[eo]t\w* to (?:bolus|dose)",
+    "weekend": r"weekends?|saturdays?|sundays?|weekdays?|work ?week",
 }
 _BLOCK_WORDS = {
-    "overnight": r"overnight|nights?|sleep\w*|asleep|bed",
-    "morning": r"mornings?|breakfast\w*|wak\w*",
+    "overnight": r"overnight|nights?|sleep\w*|asleep|bed|midnight|[1-5] ?am",
+    "morning": r"mornings?|breakfast\w*|cereal|wak\w*",
     "midday": r"midday|noon|lunch\w*|afternoons?",
     "evening": r"evenings?|dinner\w*|supper",
 }
@@ -175,6 +193,8 @@ def _assemble(document: dict, ids: list[str], known: dict) -> str:
 
 def is_dosing(question: str) -> bool:
     """Whether a question asks for treatment advice. Leans towards yes."""
+    if _WHAT_TO_DO.search(question):
+        return True
     if not _TREATMENT.search(question):
         return False
     return _LOOKUP.search(question) is None or _ADVICE.search(question) is not None
