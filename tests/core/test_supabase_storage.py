@@ -331,7 +331,9 @@ def test_rls_denies_anon(supabase_storage):
     )
     supabase_storage.upsert_table("cgm", cgm_df)
     supabase_storage.record_alert(
-        _alert(kind="rls_smoke", event_ref="rls_smoke:1", sent_at=ts)
+        _alert(
+            kind="rls_smoke", event_ref="rls_smoke:1", sent_at=datetime.now(UTC)
+        )
     )
 
     # Sanity: postgres role sees the seeded data — proves the assertions

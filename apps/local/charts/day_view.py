@@ -533,9 +533,9 @@ def _add_basal_panel(
             s0 = pd.to_datetime(sus["suspend_timestamp"])
             resume_raw = sus.get("resume_timestamp")
             s1 = pd.to_datetime(resume_raw) if pd.notna(resume_raw) else x1
-            alarm = sus.get("alarm_name")
+            alarm = sus.get("cause_name")
             if alarm is not None and pd.notna(alarm):
-                reason = str(alarm).replace("Alarm", "").strip()
+                reason = str(alarm).removesuffix("_alarm").replace("_", " ")
             else:
                 reason = str(sus.get("suspend_reason", ""))
             fig.add_vrect(

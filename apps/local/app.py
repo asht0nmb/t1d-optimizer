@@ -404,13 +404,14 @@ def _page_insulin(selected_day: date, view: ViewMode) -> None:
     fig = build_plotly_insulin_figure(
         frames.get("bolus", pd.DataFrame()),
         frames.get("basal", pd.DataFrame()),
+        frames.get("suspension"),
         end_date=selected_day,
         days=int(days),
     )
     st.plotly_chart(fig, width="stretch", config=_PLOTLY_CONFIG, key="insulin_chart")
     st.caption(
         "Daily totals: bolus = sum of delivered boluses; basal = commanded "
-        "rate integrated over 5-minute intervals. Matches the web insulin panel."
+        "rate held until the next record, with suspended time counted as zero."
     )
 
 
