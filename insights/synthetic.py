@@ -95,7 +95,13 @@ def patient(
         "pump_serial": SERIAL, "seqnum": np.arange(len(time)), "timestamp": time,
         "bg_mgdl": np.clip(np.round(bg), 40, 400).astype(int), "backfilled": False,
     })[keep].reset_index(drop=True)
-    return {"cgm": cgm, "requests": _requests(meals, cgm), "pump_settings": _settings(start)}
+    requests = _requests(meals, cgm)
+    bolus = requests[["pump_serial", "bolus_id", "timestamp"]].assign(
+        insulin_units=requests["total_requested"])
+    basal = pd.DataFrame({"pump_serial": SERIAL, "timestamp": time, "commanded_rate": 0.9,
+                          "rate_source": "algorithm"})
+    return {"cgm": cgm, "requests": requests, "bolus": bolus, "basal": basal,
+            "pump_settings": _settings(start)}
 
 
 def _ar1(rng, n: int, sd: float, keep: float = 0.95) -> np.ndarray:

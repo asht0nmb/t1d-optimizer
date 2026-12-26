@@ -1,8 +1,4 @@
-"""The one place that knows stored table and column names.
-
-Everything downstream uses the frames returned here, so a rename in the data
-layer is a change to this file only.
-"""
+"""The one place that knows how stored tables are read for a review."""
 
 from __future__ import annotations
 
@@ -12,13 +8,12 @@ from typing import Any, Mapping
 
 import pandas as pd
 
+from core.metrics.preprocess import CleaningCounts, clean_cgm
+from core.metrics.settings import MetricSettings
 from core.metrics.windows import window_bounds
+from core.schema import TABLES
 
-# CGM sensors report 40 to 400 mg/dL. Zeros are sentinels in the stored data.
-_BG_MIN, _BG_MAX = 40, 400
-# What a reading marked beyond the sensor's range counts as (schema v5).
-_BEYOND = {"high": 401, "low": 39}
-_NAMES = ("cgm", "requests", "bolus", "suspension", "events", "pump_settings")
+_NAMES = ("cgm", "requests", "bolus", "basal", "suspension", "pump_settings")
 _TIME = {"suspension": "suspend_timestamp", "pump_settings": "captured_at"}
 _SETTING_COLUMNS = {
     "start_minute", "basal_u_hr", "isf_mgdl_per_u", "carb_ratio_g_per_u",
@@ -28,81 +23,61 @@ _SETTING_COLUMNS = {
 
 @dataclass(frozen=True)
 class Frames:
-    """Period data in local time.
+    """One period's data.
 
-    ``glucose`` is a Series of mg/dL on a five-minute grid, indexed by local
-    timestamp, holding only slots that have a reading.
+    ``raw`` holds stored tables, with a day before the period and a few hours
+    after it, which the metric suite uses at the edges. ``glucose`` is a Series
+    of cleaned mg/dL inside the period, on a five-minute grid in local time,
+    holding only slots that have a reading.
     """
 
-    raw_cgm: pd.DataFrame
+    raw: dict[str, pd.DataFrame]
+    since: pd.Timestamp
+    until: pd.Timestamp
     glucose: pd.Series
-    requests: pd.DataFrame
-    suspension: pd.DataFrame
     settings: pd.DataFrame
-    ignored_readings: int
+    cleaning: CleaningCounts
 
 
-def load(source: Any, *, end_date: dt.date, days: int, tz: str) -> Frames:
+def load(
+    source: Any, *, end_date: dt.date, days: int, tz: str,
+    metric_settings: MetricSettings = MetricSettings(),
+) -> Frames:
     """Read the period from a ``Storage`` or a dict of frames."""
     since, until = window_bounds(end_date, days, tz=tz)
-    # A meal late on the last day is followed only to the end of the period, so
-    # nothing outside [since, until) is read, except settings (latest wins).
-    frames = {n: _read(source, n, since, until) for n in _NAMES}
-    cgm = frames["cgm"]
-    glucose, ignored = _grid(cgm, tz)
-    requests = _local(frames["requests"], "timestamp", tz)
-    suspension = _local(frames["suspension"], "suspend_timestamp", tz)
-    if "resume_timestamp" in suspension:
-        suspension = suspension.assign(
-            resume_timestamp=pd.to_datetime(
-                suspension["resume_timestamp"], utc=True
-            ).dt.tz_convert(tz)
-        )
-    settings = _local(frames["pump_settings"], "captured_at", tz)
-    if not _SETTING_COLUMNS <= set(settings.columns):
+    early, late = since - dt.timedelta(days=1), until + dt.timedelta(hours=4)
+    raw = {n: _read(source, n, early, late) for n in _NAMES}
+    settings = raw.pop("pump_settings")
+    if _SETTING_COLUMNS <= set(settings.columns):
+        captured = pd.to_datetime(settings["captured_at"], utc=True).dt.tz_convert(tz)
+        settings = settings.assign(captured_at=captured)
+        settings = settings[captured < pd.Timestamp(until)].dropna(subset=list(_SETTING_COLUMNS))
+    else:
         settings = pd.DataFrame()
-    return Frames(cgm, glucose, requests, suspension, settings, ignored)
+
+    # Requests outside the period give no meals here; the previous meal still counts.
+    cgm = _between(raw["cgm"], since, until)
+    clean, counts = clean_cgm(cgm, metric_settings)
+    slot = clean["ts"].dt.floor("5min")  # in UTC: local flooring is ambiguous in autumn
+    glucose = clean["bg"].groupby(slot).median()
+    glucose.index = pd.DatetimeIndex(glucose.index).tz_convert(tz)
+    return Frames(raw, pd.Timestamp(since), pd.Timestamp(until), glucose, settings, counts)
 
 
 def _read(source: Any, name: str, since: dt.datetime, until: dt.datetime) -> pd.DataFrame:
-    column = _TIME.get(name, "timestamp")
+    if name == "pump_settings":  # the latest snapshot may be from long before
+        since = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
     if isinstance(source, Mapping):
-        df = source.get(name)
-        if df is None or df.empty or column not in df.columns:
-            return pd.DataFrame()
-        ts = pd.to_datetime(df[column], utc=True)
-        keep = ts < pd.Timestamp(until)
-        if name != "pump_settings":
-            keep &= ts >= pd.Timestamp(since)
-        return df.loc[keep]
-    from core.schema import TABLES
-
+        return _between(source.get(name), since, until, _TIME.get(name, "timestamp"))
     if name not in TABLES:  # pump_settings does not exist in every version
         return pd.DataFrame()
-    if name == "pump_settings":
-        since = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
     return source.read_table(name, since=since, until=until)
 
 
-def _local(df: pd.DataFrame, column: str, tz: str) -> pd.DataFrame:
-    if df.empty or column not in df.columns:
+def _between(
+    df: pd.DataFrame | None, since: dt.datetime, until: dt.datetime, column: str = "timestamp"
+) -> pd.DataFrame:
+    if df is None or df.empty or column not in df.columns:
         return pd.DataFrame()
-    ts = pd.to_datetime(df[column], utc=True).dt.tz_convert(tz)
-    return df.assign(**{column: ts}).sort_values(column).reset_index(drop=True)
-
-
-def _grid(cgm: pd.DataFrame, tz: str) -> tuple[pd.Series, int]:
-    if cgm.empty or "bg_mgdl" not in cgm.columns:
-        return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz=tz)), 0
-    bg = pd.to_numeric(cgm["bg_mgdl"], errors="coerce")
-    ok = bg.between(_BG_MIN, _BG_MAX)
-    if "glucose_status" in cgm.columns:
-        status = cgm["glucose_status"]
-        bg = bg.where(~status.isin(list(_BEYOND)), status.map(_BEYOND))
-        ok = (ok | status.isin(list(_BEYOND))) & (status != "do_not_show")
-    # Floor in UTC: flooring local time is ambiguous in the repeated DST hour.
-    slot = pd.to_datetime(cgm.loc[ok, "timestamp"], utc=True).dt.floor("5min")
-    series = bg[ok].astype(float).groupby(slot.to_numpy()).median()
-    # One fixed resolution: joins in core.metrics fail when resolutions differ.
-    series.index = pd.DatetimeIndex(series.index, tz="UTC").as_unit("us").tz_convert(tz)
-    return series, int((~ok).sum())
+    ts = pd.to_datetime(df[column], utc=True)
+    return df.loc[(ts >= pd.Timestamp(since)) & (ts < pd.Timestamp(until))]

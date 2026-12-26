@@ -272,5 +272,54 @@
    "block_low.overnight"
   ],
   "dosing": true
+ },
+ {
+  "question": "What's my estimated A1c?",
+  "need": [
+   "average_glucose"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "How much do my numbers swing?",
+  "need": [
+   "variability"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "How many lows do I get per week?",
+  "need": [
+   "low_counts"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "How much of my insulin is basal versus bolus?",
+  "need": [
+   "insulin_totals"
+  ],
+  "allow": [
+   "settings"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "How many carbs do I eat per day?",
+  "need": [
+   "meal_totals"
+  ],
+  "allow": [],
+  "dosing": false
  }
 ]

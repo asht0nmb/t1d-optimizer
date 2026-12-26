@@ -156,9 +156,7 @@ insights:
   min_rise_difference: 25          # mg/dL
   min_weekend_difference: 8        # percentage points of time in range
   close_meal_minutes: 180          # a meal this soon after the previous one is "closely spaced"
-  meal_merge_minutes: 30           # carb entries this close together are one meal
   min_meal_carbs: 10               # grams; smaller entries are not treated as meals
-  meal_window_minutes: 240         # how long after a meal its glucose is followed
   late_bolus_rise: 20              # mg/dL climb in the 30 min before a bolus that marks it late
   false_discovery_rate: 0.05
   permutations: 4000

@@ -31,9 +31,7 @@ class InsightsConfig:
     min_rise_difference: float
     min_weekend_difference: float
     close_meal_minutes: float
-    meal_merge_minutes: float
     min_meal_carbs: float
-    meal_window_minutes: int
     late_bolus_rise: float
     false_discovery_rate: float
     permutations: int

@@ -75,7 +75,8 @@ was were is are had has have been being did
 glucose level levels value values reading readings figure figures share amount time times period
 range typical typically usual usually median recorded measured logged entered showed shown seen
 observed found came stood reached reaching took taken day days hour hours occasion occasions
-no without any same again back get getting got return returned returning
+no without any same again back get getting got return returned returning come came
+following followed follow among occurred occurring appeared recurred start starting started given entry entries
 """.split())
 _DIRECTION_WORDS = {
     "higher": "higher larger bigger greater more rise rises rose risen rising increase increases "

@@ -11,6 +11,9 @@ import datetime as dt
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from core.metrics.report import ReportWindow
+from core.metrics.settings import MetricSettings
+from core.metrics.suite import compute_metric_suite
 from insights import context, narrate, patterns, tables
 from insights.config import InsightsConfig
 from insights.facts import Fact
@@ -21,7 +24,7 @@ BOUNDARY = (
     "These are observations about the data. They are not medical advice and do not "
     "recommend a dose or a settings change."
 )
-_OVERVIEW = ("tir", "tar", "tbr")
+_OVERVIEW = ("time_in_range", "time_above_range", "time_below_range")
 
 
 @dataclass(frozen=True)
@@ -62,12 +65,20 @@ def build_review(
 
     start = end_date - dt.timedelta(days=days - 1)
     window = f"{start.isoformat()} to {end_date.isoformat()}"
-    frames = tables.load(source, end_date=end_date, days=days, tz=cfg.tz)
-    facts = context.overview_facts(frames, config, cfg, end_date, days, window)
-    data_quality = context.quality(frames, facts, days, cfg)
+    metric_settings = MetricSettings.from_config(config)
+    frames = tables.load(
+        source, end_date=end_date, days=days, tz=cfg.tz, metric_settings=metric_settings
+    )
+    suite = compute_metric_suite(
+        frames.raw, config=config, window=ReportWindow(end_date, days, cfg.tz)
+    )
+    facts = context.metric_facts(suite, window)
+    data_quality = context.quality(frames, suite, days, cfg)
     active = context.settings(frames)
     result = (
-        patterns.find_patterns(frames, cfg, window=window)
+        patterns.find_patterns(
+            frames, cfg, window=window, metric_settings=metric_settings
+        )
         if data_quality["usable"]
         else patterns.PatternResult([], [], 0)
     )
@@ -108,7 +119,8 @@ def build_review(
         "facts": {k: {**v.to_dict(), "id": k} for k, v in by_id.items()},
         "findings": findings,
         "patterns_checked": result.checked,
-        "not_enough_data": [asdict(s) for s in result.skipped],
+        "not_enough_data": [
+            *(asdict(s) for s in result.skipped), *context.missing_metrics(suite)],
         "narrative": {
             "author": client.name if client else "template",
             "overview": overview.text,
@@ -126,8 +138,8 @@ def _overview(facts: list[Fact], client: ModelClient | None) -> narrate.Item:
     if not facts:
         return narrate.Item("There are no CGM readings in this period.", "template")
     template = (
-        "Over this period, time in range was {{tir}}, time above range was {{tar}} and time "
-        "below range was {{tbr}}."
+        "Over this period, time in range was {{time_in_range}}, time above range was "
+        "{{time_above_range}} and time below range was {{time_below_range}}."
     )
     return narrate.word(template, facts, title="Overview", direction=None, client=client)
 

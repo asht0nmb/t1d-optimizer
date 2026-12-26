@@ -30,10 +30,12 @@ class Fact:
     source: str
     method: str
     anchors: tuple[str, ...] = ()
+    depends_on_unverified: tuple[str, ...] = ()  # stored labels the owner hasn't confirmed
 
     def to_dict(self) -> dict:
         d = asdict(self)
         d["anchors"] = list(self.anchors)
+        d["depends_on_unverified"] = list(self.depends_on_unverified)
         return d
 
 
@@ -46,4 +48,4 @@ def show(value: float, unit: str) -> str:
         return f"{value:.0f} percentage points"
     if unit in ("mg/dL", "minutes"):
         return f"{value:.0f} {unit}"
-    return f"{value:g} {unit}".strip()
+    return f"{value:.1f} {unit}".strip()

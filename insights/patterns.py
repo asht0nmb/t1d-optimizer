@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from core.metrics.settings import MetricSettings
 from insights import episodes, stats
 from insights.config import InsightsConfig
 from insights.facts import Fact, show
@@ -70,9 +71,12 @@ class PatternResult:
     checked: int  # patterns with enough data to judge
 
 
-def find_patterns(frames: Frames, cfg: InsightsConfig, *, window: str) -> PatternResult:
+def find_patterns(
+    frames: Frames, cfg: InsightsConfig, *, window: str,
+    metric_settings: MetricSettings = MetricSettings(),
+) -> PatternResult:
     """Run every check and keep the patterns that pass."""
-    ctx = _Context(frames, cfg, window)
+    ctx = _Context(frames, cfg, window, metric_settings)
     results: list[Candidate | Skip] = []
     for block in cfg.blocks:
         results.append(_check_block_high(ctx, block))
@@ -104,11 +108,15 @@ def find_patterns(frames: Frames, cfg: InsightsConfig, *, window: str) -> Patter
 
 
 class _Context:
-    def __init__(self, frames: Frames, cfg: InsightsConfig, window: str):
+    def __init__(self, frames: Frames, cfg: InsightsConfig, window: str, metrics: MetricSettings):
         self.cfg, self.window = cfg, window
-        self.glucose = frames.glucose
-        self.lows = episodes.low_episodes(frames.glucose, cfg.low)
-        self.meals = episodes.meals(frames, cfg)
+        self.meal_window = metrics.meal_window_minutes
+        self.lows = episodes.low_episodes(frames, cfg, metrics)
+        # Every meal, including the evening before, to know which nights had food.
+        self.all_meals = episodes.meals(frames, cfg, metrics)
+        inside = (self.all_meals["meal_start"] >= frames.since) & (
+            self.all_meals["meal_start"] < frames.until)
+        self.meals = self.all_meals[inside] if len(self.all_meals) else self.all_meals
         g = pd.DataFrame({"bg": frames.glucose})
         g["date"] = g.index.date
         g["hour"] = g.index.hour
@@ -209,17 +217,17 @@ def _check_block_low(ctx: _Context, block: str) -> Candidate | Skip:
         lows = lows[in_block]
     hit = lows["start"].map(lambda t: t.date()).nunique() if len(lows) else 0
     share = hit / len(days)
-    nadir = lows["nadir"].min() if len(lows) else cfg.low
+    nadir = lows["extreme_bg"].min() if len(lows) else cfg.low
     unit = "nights" if block == "overnight" else "days"
     facts = [
         ctx.fact(f"{block}_low_days", f"{unit.capitalize()} with a low in the {block}", hit, unit,
                  len(days), unit, "cgm", f"days with 15 minutes or more below {cfg.low:.0f} mg/dL",
                  ("low", "lows"), f"{hit} of {len(days)} {unit}"),
         ctx.fact(f"{block}_lowest", f"Lowest {block} reading during those lows", nadir, "mg/dL",
-                 len(lows), "low episodes", "cgm", "lowest reading in the episodes", ("lowest",)),
+                 len(lows), "low episodes", "cgm", "lowest reading in the episodes", ("lowest", "minimum")),
     ]
     examples = [
-        Example(r.start.isoformat(), r.end.isoformat(), f"low reaching {r.nadir:.0f} mg/dL")
+        Example(r.start.isoformat(), r.end.isoformat(), f"low reaching {r.extreme_bg:.0f} mg/dL")
         for r in lows.tail(3).itertuples()
     ]
     return Candidate(
@@ -247,7 +255,7 @@ def _check_fasting_rise(ctx: _Context) -> Candidate | Skip:
     # Any carb entry between 22:00 the evening before and 07:00 rules the night out.
     ate = {
         (t + pd.Timedelta(hours=2)).date()
-        for t in ctx.meals["meal_start"]
+        for t in ctx.all_meals["meal_start"]
         if t.hour >= 22 or t.hour < 7
     }
     both = both[[d not in ate for d in both.index]]
@@ -281,14 +289,12 @@ def _check_fasting_rise(ctx: _Context) -> Candidate | Skip:
 
 def _check_meal_spacing(ctx: _Context) -> Candidate | Skip:
     cfg, id = ctx.cfg, "meal_spacing"
-    m = ctx.meals[ctx.meals["coverage_ok"].astype(bool)]
-    # A following meal would restart the climb, so its time to recover is unknown.
-    m = m[~(m["minutes_to_next_meal"] < cfg.meal_window_minutes)]
+    m = _clear_meals(ctx)
     m = m.assign(
-        value=m["minutes_to_range"].fillna(cfg.meal_window_minutes),
+        value=m["minutes_to_range"].fillna(ctx.meal_window),
         group=m["minutes_since_prev_meal"] <= cfg.close_meal_minutes,
     )
-    w = cfg.meal_window_minutes
+    w = f"{ctx.meal_window:.0f}"
     return _compare_meals(
         ctx, m, id=id, kind="meal_spacing", title="Slower recovery after closely spaced meals",
         direction="slower", unit="minutes", minimum=cfg.min_recovery_difference,
@@ -302,13 +308,13 @@ def _check_meal_spacing(ctx: _Context) -> Candidate | Skip:
                 "spaced meals, compared with {{recovery_other_meals}} after other meals.",
         caveats=["Closely spaced meals may also differ in size, food or time of day.",
                  "Glucose may already have been raised when the second meal began."],
-        note="back in range after {:.0f} minutes",
+        note="back in range after {:.0f} minutes", cap=ctx.meal_window,
     )
 
 
 def _check_meal_block(ctx: _Context, block: str) -> Candidate | Skip:
     cfg = ctx.cfg
-    m = _peak_meals(ctx)
+    m = _clear_meals(ctx)
     m = m.assign(
         value=m["peak_rise"],
         group=[cfg.block_of(t.hour) == block for t in m["meal_start"]],
@@ -330,7 +336,7 @@ def _check_meal_block(ctx: _Context, block: str) -> Candidate | Skip:
 
 def _check_late_bolus(ctx: _Context) -> Candidate | Skip:
     cfg = ctx.cfg
-    m = _peak_meals(ctx).dropna(subset=["pre_rise"])
+    m = _clear_meals(ctx).dropna(subset=["pre_rise"])
     m = m.assign(value=m["peak_rise"], group=m["pre_rise"] >= cfg.late_bolus_rise)
     return _compare_meals(
         ctx, m, id="late_bolus", kind="late_bolus",
@@ -349,15 +355,15 @@ def _check_late_bolus(ctx: _Context) -> Candidate | Skip:
     )
 
 
-def _peak_meals(ctx: _Context) -> pd.DataFrame:
-    """Meals whose peak is not mixed up with the next meal's."""
-    m = ctx.meals[ctx.meals["coverage_ok"].astype(bool)]
-    return m[~(m["minutes_to_next_meal"] < ctx.cfg.meal_window_minutes)]
+def _clear_meals(ctx: _Context) -> pd.DataFrame:
+    """Meals with enough readings and no second meal to restart the climb."""
+    m = ctx.meals
+    return m[m["coverage_ok"].astype(bool) & ~m["next_meal_in_window"].astype(bool)]
 
 
 def _compare_meals(
     ctx, m, *, id, kind, title, direction, unit, minimum, a, b, method, summary, caveats, note,
-    block=None,
+    block=None, cap=None,
 ) -> Candidate | Skip:
     cfg = ctx.cfg
     m = m.dropna(subset=["value"])
@@ -372,14 +378,22 @@ def _compare_meals(
         return Skip(id, kind, _too_few("days with both kinds of meal", mixed, cfg.min_group))
     gap = x.median() - y.median()
     src = "cgm, requests"
+
+    def display(value: float) -> str:
+        # At the cap the true value is unknown, only that it is at least this.
+        capped = cap is not None and value >= cap
+        return show(value, unit) + (" or more" if capped else "")
+
     facts = [
-        ctx.fact(a[0], a[1], x.median(), unit, len(x), "meals", src, method, a[2]),
-        ctx.fact(b[0], b[1], y.median(), unit, len(y), "meals", src, method, b[2]),
+        ctx.fact(name, label, v.median(), unit, len(v), "meals", src, method, anchors,
+                 display(v.median()))
+        for (name, label, anchors), v in ((a, x), (b, y))
     ]
-    end = pd.Timedelta(minutes=cfg.meal_window_minutes)
+    end = pd.Timedelta(minutes=ctx.meal_window)
     examples = [
         Example(m.at[i, "meal_start"].isoformat(), (m.at[i, "meal_start"] + end).isoformat(),
-                note.format(x[i]))
+                note.format(x[i]) if cap is None or x[i] < cap
+                else f"still above range after {cap:.0f} minutes")
         for i in _typical(x)
     ]
     p = stats.within_day_p(m["value"], group, m["date"].map(str), **ctx.p_args())

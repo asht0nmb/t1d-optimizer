@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from insights import ask, context, narrate, patterns, synthetic, tables, verify
+from insights import ask, narrate, patterns, synthetic, tables, verify
 from insights.config import InsightsConfig
 from insights.models import ModelClient
 from insights.review import build_review
@@ -111,7 +111,6 @@ def score_model(client: ModelClient, findings: dict[str, patterns.Candidate], co
 
 def question_document(config: Any) -> dict:
     """A review holding every kind of finding, for the question test."""
-    cfg = InsightsConfig.from_app(config)
     frames = synthetic.patient("steady", seed=0, end_date=END)
     document = build_review(frames, config=config, end_date=END, origin="synthetic").to_dict()
     found = reference_findings(config)
@@ -122,9 +121,6 @@ def question_document(config: Any) -> dict:
         {"finding_id": c.id, "text": verify.fill(c.summary, c.facts)} for c in found.values()
     ]
     document["not_enough_data"] = []
-    assert document["settings"] == context.settings(
-        tables.load(frames, end_date=END, days=28, tz=cfg.tz)
-    )
     return document
 
 
