@@ -90,6 +90,7 @@ Web app (`apps/web/`): `npm run lint`, `npx tsc --noEmit`, `npm run test`, `npm 
 
 ## Reference docs
 
+- `docs/WALKTHROUGH.md`: plain-language tour of the December 2026 build and how to check it.
 - `docs/operating_docs/TECHNICAL_SPEC.md`: schema, storage layer and config reference. Its detection and roadmap sections predate the 2026-10-29 direction, so treat them as history.
 - `docs/operating_docs/DATA_ISSUES.md`: known data-quality problems. Check it before writing any cleaning rule.
 - `docs/operating_docs/DATA_REVIEW_2026-12-26.md`: what the v5 review found and changed. `DATA_CATALOG_V5.md` and `PUMP_CODES.md` beside it are generated.

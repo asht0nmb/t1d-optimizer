@@ -24,6 +24,7 @@ from typing import Iterable
 
 import pandas as pd
 
+from core.bolus_labels import add_bolus_labels
 from core.relabel import relabel
 from detection.config import get_config
 from ingestion.storage import load_df
@@ -271,21 +272,23 @@ def _print_enriched_sections(
     target: date,
 ) -> None:
     """Print the additional sections the enriched view adds."""
-    # ── Bolus categories (requests) ──────────────────────────────
-    if not requests_day.empty and "bolus_category" in requests_day.columns:
-        print(f"\nBolus categories: {len(requests_day)}")
-        cat_counts = requests_day["bolus_category"].value_counts(dropna=False)
-        for cat, cnt in cat_counts.items():
-            print(f"    {cat}: {cnt}")
-        for _, row in requests_day.iterrows():
+    # ── Bolus labels (requests) ──────────────────────────────────
+    # A bolus can carry several, see docs/decisions/0004-bolus-labels.md.
+    if not requests_day.empty:
+        labelled = add_bolus_labels(requests_day)
+        names = {
+            "is_auto": "automatic", "has_meal": "meal",
+            "has_correction": "correction", "is_override": "override",
+        }
+        print(f"\nBolus labels: {len(labelled)} boluses, each can have more than one")
+        for col, name in names.items():
+            print(f"    {name}: {int(labelled[col].sum())}")
+        for _, row in labelled.iterrows():
             ts = pd.to_datetime(row["timestamp"]).strftime("%H:%M")
-            cat = row.get("bolus_category", "?")
-            src = row.get("bolus_source", "?")
-            delta = row.get("override_delta")
-            delta_str = ""
-            if pd.notna(delta):
-                delta_str = f"  override_delta={delta:+.2f}u"
-            print(f"    {ts}  source={src}  category={cat}{delta_str}")
+            carried = [name for col, name in names.items() if row[col]]
+            delta = row["override_delta"]
+            moved = f"  changed by {delta:+.2f}u" if pd.notna(delta) else ""
+            print(f"    {ts}  {', '.join(carried) or 'no label'}{moved}")
 
     # ── Forced site changes ─────────────────────────────────────
     site_changes = (
