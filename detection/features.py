@@ -83,6 +83,9 @@ def daily_features(
     day_end = day_start + pd.Timedelta(days=1)
 
     cgm = _slice(frames.get("cgm"), "timestamp", day_start, day_end)
+    if "bg_mgdl" in cgm.columns:
+        # 0 is the pump's "no reading" marker (docs/decisions/0200).
+        cgm = cgm[cgm["bg_mgdl"] > 0]
     bolus = _slice(frames.get("bolus"), "timestamp", day_start, day_end)
     basal = _slice(frames.get("basal"), "timestamp", day_start, day_end)
     requests = _slice(frames.get("requests"), "timestamp", day_start, day_end)
