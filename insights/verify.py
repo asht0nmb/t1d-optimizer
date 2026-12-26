@@ -145,6 +145,8 @@ def check(
     ban(_DIAGNOSIS, "judges or diagnoses")
     ban(_COMMAND, "tells the reader to do something")
     ban(_NEGATION, "says something did not happen")
+    if direction and "typical" not in context.lower():
+        ban(re.compile(r"\b(?:typical\w*|usual\w*)\b", re.I), "calls it typical, which the observation does not")
     if direction:
         ban(re.compile(_OPPOSITE[direction], re.I), f"wording conflicts with a '{direction}' finding")
 

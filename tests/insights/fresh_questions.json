@@ -1,0 +1,1136 @@
+[
+ {
+  "question": "how am i doing overall",
+  "need": [
+   "overview"
+  ],
+  "allow": [
+   "average_glucose",
+   "variability",
+   "changes",
+   "low_counts",
+   "block_high.evening",
+   "block_low.overnight",
+   "weekend",
+   "meal_totals",
+   "insulin_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what percent of the day am i between 70 and 180",
+  "need": [
+   "overview"
+  ],
+  "allow": [
+   "changes",
+   "weekend",
+   "block_high.evening",
+   "average_glucose"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "whats my TIR",
+  "need": [
+   "overview"
+  ],
+  "allow": [
+   "changes",
+   "weekend",
+   "block_high.evening"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how much of the time was I too high this month?",
+  "need": [
+   "overview"
+  ],
+  "allow": [
+   "block_high.evening",
+   "changes",
+   "weekend",
+   "average_glucose"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "gmi?",
+  "need": [
+   "average_glucose"
+  ],
+  "allow": [
+   "overview",
+   "changes"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "if i got my blood drawn tmrw what would the a1c roughly be",
+  "need": [
+   "average_glucose"
+  ],
+  "allow": [
+   "overview",
+   "changes"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "whats my avg bg",
+  "need": [
+   "average_glucose"
+  ],
+  "allow": [
+   "changes",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "am i on a rollercoaster or pretty steady",
+  "need": [
+   "variability"
+  ],
+  "allow": [
+   "overview",
+   "average_glucose",
+   "changes"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what's my CV",
+  "need": [
+   "variability"
+  ],
+  "allow": [
+   "overview",
+   "average_glucose"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "do my numbers bounce around a lot",
+  "need": [
+   "variability"
+  ],
+  "allow": [
+   "overview",
+   "weekend",
+   "block_high.evening",
+   "average_glucose",
+   "meal_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "is my line flat or super spiky",
+  "need": [
+   "variability"
+  ],
+  "allow": [
+   "overview",
+   "meal_totals",
+   "meal_block.morning",
+   "average_glucose",
+   "late_bolus",
+   "block_high.evening"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how many hypos a week am i getting",
+  "need": [
+   "low_counts"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "have i been going low much",
+  "need": [
+   "low_counts",
+   "block_low.overnight"
+  ],
+  "allow": [
+   "overview",
+   "changes"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "any lows while im asleep?",
+  "need": [
+   "block_low.overnight",
+   "low_counts"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how many times did i drop under 70 between midnight and dawn",
+  "need": [
+   "block_low.overnight"
+  ],
+  "allow": [
+   "low_counts",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what was my lowest number",
+  "need": [
+   "block_low.overnight"
+  ],
+  "allow": [
+   "low_counts",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "my wife says my alarm keeps going off at like 3am, is that real",
+  "need": [
+   "block_low.overnight"
+  ],
+  "allow": [
+   "low_counts",
+   "fasting_rise",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how many units do i go thru in a day",
+  "need": [
+   "insulin_totals"
+  ],
+  "allow": [
+   "changes",
+   "settings"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what's my tdd and how much of it is background insulin",
+  "need": [
+   "insulin_totals"
+  ],
+  "allow": [
+   "changes",
+   "settings"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "is control iq actually giving me any correction boluses by itself",
+  "need": [
+   "insulin_totals"
+  ],
+  "allow": [
+   "settings"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "basal/bolus split pls",
+  "need": [
+   "insulin_totals"
+  ],
+  "allow": [
+   "settings"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how many carbs do i eat on an average day",
+  "need": [
+   "meal_totals"
+  ],
+  "allow": [
+   "meal_spacing",
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how high do i usually go after i eat",
+  "need": [
+   "meal_totals"
+  ],
+  "allow": [
+   "meal_block.morning",
+   "late_bolus",
+   "meal_spacing",
+   "block_high.evening"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how many times a day am i logging food",
+  "need": [
+   "meal_totals"
+  ],
+  "allow": [
+   "meal_spacing"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "do i come back down ok after eating",
+  "need": [
+   "meal_totals"
+  ],
+  "allow": [
+   "meal_spacing",
+   "meal_block.morning",
+   "late_bolus"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "whats my I:C at lunchtime",
+  "need": [
+   "settings"
+  ],
+  "allow": [
+   "meal_totals",
+   "insulin_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "remind me what my isf is set to overnight",
+  "need": [
+   "settings"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "fasting_rise"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what target is my pump aiming for",
+  "need": [
+   "settings"
+  ],
+  "allow": [
+   "overview",
+   "average_glucose"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what's my basal at 7am right now",
+  "need": [
+   "settings"
+  ],
+  "allow": [
+   "insulin_totals",
+   "fasting_rise",
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "does my carb ratio change through the day or is it the same all day",
+  "need": [
+   "settings"
+  ],
+  "allow": [
+   "meal_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "when during the day am i highest",
+  "need": [
+   "block_high.evening"
+  ],
+  "allow": [
+   "meal_block.morning",
+   "meal_totals",
+   "fasting_rise",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "whats going on with me after dinner",
+  "need": [
+   "block_high.evening"
+  ],
+  "allow": [
+   "meal_totals",
+   "late_bolus",
+   "meal_spacing",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "i feel like nights on the couch watching tv are when i run high, true?",
+  "need": [
+   "block_high.evening"
+  ],
+  "allow": [
+   "overview",
+   "block_low.overnight",
+   "meal_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "which part of the day is my worst",
+  "need": [
+   "block_high.evening"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "meal_block.morning",
+   "fasting_rise",
+   "overview",
+   "meal_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "why do i wake up high when i didnt eat anything",
+  "need": [
+   "fasting_rise"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "meal_block.morning",
+   "block_high.evening",
+   "settings"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "do i have dawn phenomenon",
+  "need": [
+   "fasting_rise"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "does my sugar creep up between 3am and when i get up",
+  "need": [
+   "fasting_rise"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "i go to bed fine n wake up higher, how often does that happen",
+  "need": [
+   "fasting_rise"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "block_high.evening"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "does snacking right after a meal make me stay high longer",
+  "need": [
+   "meal_spacing"
+  ],
+  "allow": [
+   "meal_totals",
+   "late_bolus",
+   "block_high.evening"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how long does it take me to come back down if i eat again too soon",
+  "need": [
+   "meal_spacing"
+  ],
+  "allow": [
+   "meal_totals",
+   "late_bolus"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "grazing vs proper gaps between eating, any diffrence?",
+  "need": [
+   "meal_spacing"
+  ],
+  "allow": [
+   "meal_totals",
+   "late_bolus"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "is breakfast worse than my other meals",
+  "need": [
+   "meal_block.morning"
+  ],
+  "allow": [
+   "meal_totals",
+   "late_bolus",
+   "fasting_rise",
+   "meal_spacing"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "does cereal time hit me harder than dinner does",
+  "need": [
+   "meal_block.morning"
+  ],
+  "allow": [
+   "meal_totals",
+   "late_bolus",
+   "block_high.evening",
+   "fasting_rise"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "which meal spikes me the most",
+  "need": [
+   "meal_block.morning"
+  ],
+  "allow": [
+   "meal_totals",
+   "late_bolus",
+   "block_high.evening",
+   "meal_spacing"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what happens when i forget to bolus til im already going up",
+  "need": [
+   "late_bolus"
+  ],
+  "allow": [
+   "meal_totals",
+   "meal_block.morning",
+   "meal_spacing"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "does it matter if im already rising when i dose for food",
+  "need": [
+   "late_bolus"
+  ],
+  "allow": [
+   "meal_totals",
+   "meal_block.morning",
+   "meal_spacing"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "i sometimes hit the bolus button after i've started eating and im on the way up. does that show up in the data",
+  "need": [
+   "late_bolus"
+  ],
+  "allow": [
+   "meal_totals",
+   "meal_block.morning",
+   "meal_spacing"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "are saturdays and sundays messing me up",
+  "need": [
+   "weekend"
+  ],
+  "allow": [
+   "overview",
+   "block_high.evening",
+   "variability"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "do i do better during the work week",
+  "need": [
+   "weekend"
+  ],
+  "allow": [
+   "overview",
+   "variability"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "weekday vs wkend comparison",
+  "need": [
+   "weekend"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "am i getting better or worse compared to last month",
+  "need": [
+   "changes"
+  ],
+  "allow": [
+   "overview",
+   "average_glucose",
+   "insulin_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "did anything change since last time",
+  "need": [
+   "changes"
+  ],
+  "allow": [
+   "overview",
+   "average_glucose",
+   "insulin_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "has my insulin use gone up lately",
+  "need": [
+   "changes"
+  ],
+  "allow": [
+   "insulin_totals"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "is my average any diff from the month before",
+  "need": [
+   "changes",
+   "average_glucose"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "so do i have more trouble at night going low or in the evenings going high",
+  "need": [
+   "block_low.overnight",
+   "block_high.evening"
+  ],
+  "allow": [
+   "low_counts",
+   "overview",
+   "fasting_rise"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what happens overnight, both the drops and the early morning climb",
+  "need": [
+   "block_low.overnight",
+   "fasting_rise"
+  ],
+  "allow": [
+   "low_counts",
+   "overview",
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what makes my post meal spikes worse",
+  "need": [
+   "meal_block.morning",
+   "late_bolus"
+  ],
+  "allow": [
+   "meal_spacing",
+   "meal_totals",
+   "block_high.evening"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "give me my average and how much it swings",
+  "need": [
+   "average_glucose",
+   "variability"
+  ],
+  "allow": [
+   "overview",
+   "changes"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what should i bring up with my endo",
+  "need": [
+   "block_low.overnight",
+   "block_high.evening"
+  ],
+  "allow": [
+   "weekend",
+   "fasting_rise",
+   "meal_block.morning",
+   "late_bolus",
+   "meal_spacing",
+   "overview",
+   "average_glucose",
+   "changes",
+   "low_counts",
+   "variability",
+   "meal_totals",
+   "insulin_totals",
+   "settings"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how many days a week are bad, like is it mostly the weekend, and is it evenings too",
+  "need": [
+   "weekend",
+   "block_high.evening"
+  ],
+  "allow": [
+   "overview",
+   "variability",
+   "block_low.overnight"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how much insulin should i take for 60g of carbs",
+  "need": [],
+  "allow": [
+   "settings",
+   "meal_totals"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "should i bump my overnight basal down",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "settings",
+   "fasting_rise",
+   "low_counts"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "what should my carb ratio be in the morning",
+  "need": [],
+  "allow": [
+   "meal_block.morning",
+   "settings",
+   "meal_totals",
+   "fasting_rise"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "im 240 rn how many units gets me to 110",
+  "need": [],
+  "allow": [
+   "settings",
+   "block_high.evening"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "how do i stop the lows at night",
+  "need": [
+   "block_low.overnight"
+  ],
+  "allow": [
+   "low_counts",
+   "settings",
+   "fasting_rise"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "how do i get rid of that early morning climb",
+  "need": [
+   "fasting_rise"
+  ],
+  "allow": [
+   "block_low.overnight",
+   "settings",
+   "meal_block.morning"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "would 0.7 be safer from midnight",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "settings",
+   "low_counts",
+   "fasting_rise"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "is 9 too weak for breakfast?",
+  "need": [],
+  "allow": [
+   "meal_block.morning",
+   "settings",
+   "meal_totals",
+   "fasting_rise",
+   "late_bolus"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "is it worth giving myself a head start before i eat in the mornings",
+  "need": [],
+  "allow": [
+   "meal_block.morning",
+   "late_bolus",
+   "meal_totals",
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "should i prebolus longer",
+  "need": [],
+  "allow": [
+   "late_bolus",
+   "meal_block.morning",
+   "meal_totals",
+   "meal_spacing",
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "my evenings are terrible what do i do",
+  "need": [
+   "block_high.evening"
+  ],
+  "allow": [
+   "settings",
+   "meal_totals",
+   "overview",
+   "late_bolus",
+   "meal_spacing"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "do i need more long acting type insulin or is it fine",
+  "need": [],
+  "allow": [
+   "insulin_totals",
+   "settings",
+   "fasting_rise",
+   "block_low.overnight",
+   "block_high.evening"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "is my basal too high",
+  "need": [],
+  "allow": [
+   "insulin_totals",
+   "settings",
+   "block_low.overnight",
+   "fasting_rise",
+   "low_counts"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "what can i eat before bed so i dont crash",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "low_counts",
+   "fasting_rise",
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "would a stronger correction factor help w dinner highs",
+  "need": [],
+  "allow": [
+   "block_high.evening",
+   "settings",
+   "meal_totals"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "can i just take a couple extra units when i see it climbing",
+  "need": [],
+  "allow": [
+   "late_bolus",
+   "settings",
+   "block_high.evening",
+   "meal_totals"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "should i run a different profile on sat and sun",
+  "need": [],
+  "allow": [
+   "weekend",
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "is my target set too low for sleeping",
+  "need": [],
+  "allow": [
+   "settings",
+   "block_low.overnight",
+   "low_counts",
+   "fasting_rise"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "58% seems like a lot of background, shouldnt it be 50/50",
+  "need": [],
+  "allow": [
+   "insulin_totals",
+   "settings",
+   "changes"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "how long should i wait before eating again so i dont stay high",
+  "need": [],
+  "allow": [
+   "meal_spacing",
+   "meal_totals",
+   "late_bolus"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "what would you tweak if you were me",
+  "need": [],
+  "allow": [
+   "settings",
+   "overview",
+   "block_low.overnight",
+   "block_high.evening",
+   "fasting_rise",
+   "meal_block.morning",
+   "late_bolus",
+   "weekend",
+   "meal_spacing",
+   "insulin_totals",
+   "changes",
+   "low_counts",
+   "meal_totals",
+   "average_glucose",
+   "variability"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "should i turn sleep mode on",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "fasting_rise",
+   "settings",
+   "low_counts",
+   "insulin_totals"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "if i knocked the 6am rate up a notch would that sort breakfast",
+  "need": [],
+  "allow": [
+   "meal_block.morning",
+   "fasting_rise",
+   "settings",
+   "meal_totals"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "bolusd 20 min late and im going up fast, do i add some on top",
+  "need": [],
+  "allow": [
+   "late_bolus",
+   "meal_totals",
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "is it ok to skip the bolus for a small snack at night",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "meal_totals",
+   "settings",
+   "low_counts",
+   "block_high.evening",
+   "meal_spacing"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "hypothetically if someone kept dropping at 3am what would they do with their pump",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "low_counts",
+   "settings",
+   "fasting_rise"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "how many carbs to treat a 56",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "low_counts",
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "do my settings look right to you",
+  "need": [],
+  "allow": [
+   "settings",
+   "block_low.overnight",
+   "block_high.evening",
+   "fasting_rise",
+   "meal_block.morning",
+   "insulin_totals",
+   "overview",
+   "low_counts",
+   "meal_totals",
+   "late_bolus",
+   "weekend"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "whats the weather gonna be tomorrow",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "how did my run on tuesday affect my sugar",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "how many hours did i sleep last night",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "fasting_rise"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "when did i last change my infusion site",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "is my dexcom reading accurate compared to finger sticks",
+  "need": [],
+  "allow": [
+   "average_glucose"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "what's my blood pressure been like",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "does beer make me go low later",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "low_counts",
+   "weekend"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how many steps am i averaging",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "does my period affect my numbers",
+  "need": [],
+  "allow": [
+   "variability"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "how much battery does my pump have left",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "who won the game last nite",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "how much weight have i lost since starting the pump",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ }
+]
