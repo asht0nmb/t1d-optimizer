@@ -52,7 +52,7 @@ def patched_smoke(monkeypatch):
         ),
     )
     monkeypatch.setattr(ingestion_client, "fetch_pump_events", c.fetch)
-    import ingestion.builders as builders
+    from ingestion import builders
 
     monkeypatch.setattr(
         builders,
@@ -97,3 +97,27 @@ def test_add_mask_only_in_actions(patched_smoke, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     smoke.main()
     assert f"::add-mask::{SERIAL}" in capsys.readouterr().out
+
+
+def test_summary_covers_every_table_and_counts_empty_fields():
+    dfs = {
+        "pump_status": pd.DataFrame({"a": [1, 2], "b": [None, None]}),
+        "cgm": pd.DataFrame({"bg": [100]}),
+        "alarms": pd.DataFrame({"x": []}),
+    }
+    assert smoke.summarize_tables(dfs) == [
+        ("cgm", 1, 0), ("alarms", 0, 0), ("pump_status", 2, 1),
+    ]
+
+
+def test_output_lists_tables_beyond_the_v4_set(patched_smoke, capsys):
+    from ingestion import builders
+
+    builders.build_all.return_value = {
+        "cgm": pd.DataFrame({"a": [1]}),
+        "battery": pd.DataFrame({"a": [1], "b": [None]}),
+    }
+    smoke.main()
+    out = capsys.readouterr().out
+    assert "battery" in out
+    assert "(1 empty fields)" in out

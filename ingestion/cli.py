@@ -58,6 +58,7 @@ def audit(args) -> int:
     findings = run_audit(
         upgrade_frames(frames, config),
         max_hold_minutes=config["metrics"]["basal_max_hold_minutes"],
+        repeated_hour_commands=config["metrics"]["repeated_hour_commands"],
     )
     print(json.dumps([f.to_dict() for f in findings], indent=1) if args.json else render(findings))
     return int(any(f.status == "problem" for f in findings))

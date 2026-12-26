@@ -48,6 +48,9 @@ def clean_cgm(
         else pd.Series(None, index=out.index, dtype="object")
     )
     value = raw.where(raw > 0).clip(sensor_low, sensor_high)
+    # As plain objects a missing status compares as False. In pandas "string"
+    # columns it compares as NA, which mask() treats as True.
+    status = status.astype("object").where(status.notna(), None)
     value = value.mask(status == "low", sensor_low)
     value = value.mask(status == "high", sensor_high)
     value = value.mask(status == "do_not_show")
