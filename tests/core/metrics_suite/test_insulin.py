@@ -93,3 +93,39 @@ def test_no_basal_table_is_unknown_not_zero():
     r = _day(bolus=bolus([("2026-04-13 08:01", 1, 5.0)]))
     assert not r["complete"]
     assert r["bolus_units"] == 5.0
+
+
+def _clock_set_back(hours: int, *, true_time: bool = False) -> pd.DataFrame:
+    """A pump whose clock reads 14:00 a second time, ``hours`` earlier than it should."""
+    before = basal("2026-04-13", "2026-04-13 14:00", 1.2)
+    after = basal(f"2026-04-13 {14 - hours}:00", "2026-04-14", 1.2)
+    rows = pd.concat([before, after], ignore_index=True)
+    if true_time:
+        start = pd.Timestamp("2026-04-13", tz=TZ).tz_convert("UTC")
+        rows["timestamp_utc"] = start + pd.to_timedelta(rows.index * 5, unit="min")
+    return rows
+
+
+@pytest.mark.parametrize("true_time", [False, True])
+@pytest.mark.parametrize(("hours", "complete"), [(1, True), (2, False), (10, False)])
+def test_day_with_repeated_hours_is_not_complete(hours, complete, true_time):
+    r = _day(basal=_clock_set_back(hours, true_time=true_time))
+    assert r["repeated_minutes"] == pytest.approx(60 * hours)
+    assert bool(r["complete"]) is complete
+
+
+def test_two_pumps_in_one_hour_are_not_a_repeated_hour():
+    b = pd.concat([basal("2026-04-13", "2026-04-14", 1.0, pump=p) for p in ("A", "B")])
+    assert _day(basal=b)["repeated_minutes"] == 0
+
+
+def test_suite_counts_days_with_repeated_hours():
+    from core.metrics.report import ReportWindow
+    from core.metrics.suite import compute_metric_suite
+
+    from .helpers import Config
+
+    s = compute_metric_suite(
+        {"basal": _clock_set_back(3)}, config=Config(), window=ReportWindow(D, 1, TZ)
+    )
+    assert s.quality["days_with_repeated_hours"] == 1

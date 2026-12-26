@@ -20,6 +20,7 @@ The existing daily total held each basal rate until the next record. A few non-z
 - The calculation itself is `core.insulin_delivery.basal_segments`, shared with the data layer.
 - A stopped pump stops counting once another pump delivers.
 - A day on which two pumps both deliver for more than 15 minutes is not complete, since nothing says which one was worn.
+- A pump writes a command about every 5 minutes, so 12 an hour. An hour of the pump's clock holding more than 18 from one pump (`repeated_hour_commands`) was run twice, because the clock was set back. A day with more repeated time than `insulin_day_min_known_pct` leaves room for (72 minutes) is not complete: it holds more than 24 hours of boluses and carbs. One repeated hour, as at the autumn clock change, is allowed.
 - Lengths are measured in true time once every command and suspension has it. Days are split at midnight on the pump's clock, as for boluses.
 - Bolus units are what was delivered, on the day the bolus completed.
 - A day with a bolus of unknown size is not complete.
@@ -36,6 +37,8 @@ The existing daily total held each basal rate until the next record. A few non-z
 | 1 u/h, suspended at 12:00 and never resumed, no later records | 15 minutes at zero, then unknown |
 | old pump suspended at 10:00, new pump delivers from 11:00 | 60 minutes with no basal |
 | two pumps at 1 u/h all day | not complete |
+| clock set back 2 hours at 14:00 | 120 repeated minutes, not complete |
+| clock set back 1 hour at 14:00 | 60 repeated minutes, complete |
 | 1.2 u/h set at 23:55 the day before | the new day starts at 1.2 u/h |
 
 ## Alternatives considered

@@ -52,6 +52,7 @@ metrics:
   agp_min_days_per_bin: 5             # fewer days than this marks an AGP bin as sparse
   basal_max_hold_minutes: 15          # a basal rate with no newer record counts this long
   insulin_day_min_known_pct: 95       # basal record needed for a day to count
+  repeated_hour_commands: 18          # more basal commands than this in one hour: the clock was set back
   meal_merge_minutes: 30              # carb entries this close are one meal
   meal_window_minutes: 180            # how long after a meal the response is read
   meal_baseline_max_age_minutes: 15   # oldest reading usable as the starting glucose

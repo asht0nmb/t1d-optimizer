@@ -164,6 +164,7 @@ def compute_metric_suite(
         "meets_sufficiency": sufficient,
         **dataclasses.asdict(counts),
         "days_with_two_pumps": len(pump_days),
+        "days_with_repeated_hours": int((insulin["repeated_minutes"] > 0).sum()),
         "insulin_days_complete": int(insulin["complete"].sum()),
     }
     return MetricSuite(
