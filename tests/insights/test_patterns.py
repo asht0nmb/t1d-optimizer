@@ -246,3 +246,15 @@ def test_time_of_day_uses_the_pump_clock(cfg):
     for df in (frames["cgm"], frames["requests"]):
         df["timestamp_utc"] = df["timestamp"].dt.tz_convert("UTC") - pd.Timedelta(hours=3)
     assert list(by_id(run(frames, cfg, days=28))) == ["block_low.overnight"]
+
+
+def test_small_consistent_difference_is_noted_not_reported(cfg):
+    # 105 of 420 evening minutes is 25%: over half the 35% needed, but short of it.
+    cgm = flat(28)
+    for day in range(28):
+        set_bg(cgm, day, "18:00:00", 105, 220)
+    result = run({"cgm": cgm}, cfg, days=28)
+    assert result.small == ["block_high.evening"] and not result.findings
+    reason = next(s.reason for s in result.not_reported if s.id == "block_high.evening")
+    assert reason.startswith("Smaller than the size reported as a pattern, but consistent.")
+    assert "25% of the evening hours" in reason
