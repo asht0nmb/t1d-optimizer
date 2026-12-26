@@ -1,29 +1,17 @@
-"""Glycemic variability metrics — J-index, MODD, CONGA, MAGE.
+"""Glycemic variability metrics. Definitions: docs/decisions/0202.
 
-All pure; stdlib / numpy / pandas only (core import rules). ``None`` means the
-metric is undefined for the input (too few readings / days / no matched pairs);
-``0.0`` means a legitimately flat result.
-
-- **J-index** (Wojcicki): ``0.001 * (mean + sd)^2`` in mg/dL units.
-- **MODD** (Mean Of Daily Differences): mean ``|g(t) - g(t-24h)|`` over points
-  matched by time-of-day across consecutive local days. Needs >= 2 days.
-- **CONGA(n)** (Continuous Overlapping Net Glycemic Action): sample SD of the
-  differences ``g(t) - g(t - n hours)`` over all readings that have a partner
-  ``n`` hours earlier (within a tolerance).
-- **MAGE** (Mean Amplitude of Glycemic Excursions): mean amplitude of the
-  excursions between consecutive turning points whose amplitude exceeds 1 SD of
-  the series. Deterministic Baghurst-style variant: turning points are found by
-  tracking the sign of successive deltas; the amplitude of each
-  peak-to-nadir (or nadir-to-peak) leg is kept when it exceeds 1 SD, and MAGE is
-  the mean of those qualifying amplitudes. Direction is not pre-selected — both
-  ascending and descending qualifying legs contribute — which keeps the result
-  reproducible and order-independent of an arbitrary first-excursion rule.
+``None`` means the metric is undefined for the input; ``0.0`` means a flat
+result. MODD, CONGA, MAG and GVP work on an even 5-minute grid so that clock
+drift does not break pairing and gaps are never bridged.
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
+from core.metrics.preprocess import GRID_MINUTES, clean_cgm, to_grid
+from core.metrics.settings import MetricSettings
 
 
 def j_index(mean: float | None, sd: float | None) -> float | None:
@@ -33,95 +21,103 @@ def j_index(mean: float | None, sd: float | None) -> float | None:
     return 0.001 * (mean + sd) ** 2
 
 
-def _local_frame(cgm: pd.DataFrame, tz: str) -> pd.DataFrame | None:
-    if cgm is None or cgm.empty or "timestamp" not in cgm.columns or "bg_mgdl" not in cgm.columns:
-        return None
-    out = pd.DataFrame(
-        {
-            "ts": pd.to_datetime(cgm["timestamp"], utc=True).dt.tz_convert(tz),
-            "bg": pd.to_numeric(cgm["bg_mgdl"], errors="coerce"),
-        }
-    ).dropna(subset=["bg"])
-    if out.empty:
-        return None
-    return out.sort_values("ts").reset_index(drop=True)
+def _grid(cgm: pd.DataFrame, settings: MetricSettings | None) -> np.ndarray:
+    settings = settings or MetricSettings()
+    clean, _ = clean_cgm(cgm, settings)
+    if clean.empty:
+        return np.array([])
+    end = clean["ts"].iloc[-1] + pd.Timedelta(minutes=GRID_MINUTES)
+    return to_grid(clean, clean["ts"].iloc[0], end, settings)[1]
 
 
-def modd(cgm: pd.DataFrame, tz: str = "UTC") -> float | None:
-    """Mean of |g(t) - g(t-24h)| over time-of-day-matched consecutive days."""
-    frame = _local_frame(cgm, tz)
-    if frame is None:
-        return None
-    frame = frame.assign(
-        date=frame["ts"].dt.date,
-        tod=frame["ts"].dt.hour * 3600 + frame["ts"].dt.minute * 60 + frame["ts"].dt.second,
-    )
-    if frame["date"].nunique() < 2:
-        return None
-    diffs: list[float] = []
-    for _, group in frame.groupby("tod"):
-        if len(group) < 2:
-            continue
-        ordered = group.sort_values("date")["bg"].to_numpy(dtype=float)
-        diffs.extend(np.abs(np.diff(ordered)).tolist())
-    if not diffs:
-        return None
-    return float(np.mean(diffs))
+def lagged_differences(grid: np.ndarray, hours: float) -> np.ndarray:
+    """``g(t) - g(t - hours)`` wherever both grid points exist."""
+    lag = int(round(hours * 60 / GRID_MINUTES))
+    if len(grid) <= lag:
+        return np.array([])
+    diff = grid[lag:] - grid[:-lag]
+    return diff[~np.isnan(diff)]
 
 
-def conga(cgm: pd.DataFrame, n_hours: float = 1.0, tz: str = "UTC") -> float | None:
-    """Sample SD of ``g(t) - g(t - n_hours)`` over all matched readings."""
-    frame = _local_frame(cgm, tz)
-    if frame is None:
+def modd(
+    cgm: pd.DataFrame, tz: str = "UTC", *, settings: MetricSettings | None = None
+) -> float | None:
+    """Mean of ``|g(t) - g(t - 24 h)|``. ``tz`` is kept for old callers."""
+    diff = lagged_differences(_grid(cgm, settings), 24)
+    return float(np.mean(np.abs(diff))) if diff.size else None
+
+
+def conga(
+    cgm: pd.DataFrame,
+    n_hours: float = 1.0,
+    tz: str = "UTC",
+    *,
+    settings: MetricSettings | None = None,
+) -> float | None:
+    """Sample SD of ``g(t) - g(t - n_hours)``. ``tz`` is kept for old callers."""
+    diff = lagged_differences(_grid(cgm, settings), n_hours)
+    return float(np.std(diff, ddof=1)) if diff.size >= 2 else None
+
+
+def _steps(grid) -> np.ndarray:
+    diff = np.diff(np.asarray(grid, dtype=float))
+    return diff[~np.isnan(diff)]
+
+
+def mag(grid) -> float | None:
+    """Mean absolute glucose change, mg/dL per hour, from a 5-minute grid."""
+    step = _steps(grid)
+    if not step.size:
         return None
-    left = frame.rename(columns={"bg": "bg_now"})
-    right = frame.rename(columns={"bg": "bg_past", "ts": "ts_past"}).copy()
-    right["ts"] = right["ts_past"] + pd.Timedelta(hours=n_hours)
-    tol = pd.Timedelta(minutes=2, seconds=30)
-    matched = pd.merge_asof(
-        left, right[["ts", "bg_past"]], on="ts", tolerance=tol, direction="nearest"
-    ).dropna(subset=["bg_past"])
-    if len(matched) < 2:
+    return float(np.abs(step).sum() / (step.size * GRID_MINUTES / 60))
+
+
+def gvp(grid) -> float | None:
+    """Glycemic variability percentage from a 5-minute grid."""
+    step = _steps(grid)
+    if not step.size:
         return None
-    diffs = matched["bg_now"].to_numpy(dtype=float) - matched["bg_past"].to_numpy(dtype=float)
-    return float(np.std(diffs, ddof=1))
+    return float(100 * (np.hypot(step, GRID_MINUTES).sum() / (step.size * GRID_MINUTES) - 1))
+
+
+def _excursions(values: np.ndarray, threshold: float) -> list[float]:
+    """Signed rises and falls between turning points.
+
+    A turning point counts once glucose has reversed by more than ``threshold``.
+    """
+    points: list[float] = []
+    low = high = float(values[0])
+    direction = 0
+    for v in values.tolist():
+        if direction >= 0 and high - v > threshold:
+            points.append(high)
+            direction, low = -1, v
+        elif direction <= 0 and v - low > threshold:
+            points.append(low)
+            direction, high = 1, v
+        low, high = min(low, v), max(high, v)
+        if direction > 0:
+            low = high
+        elif direction < 0:
+            high = low
+    if direction:
+        points.append(high if direction > 0 else low)
+    return np.diff(points).tolist()
+
+
+def mage_segments(parts: list[np.ndarray], sd: float | None = None) -> float | None:
+    """MAGE over gap-free traces that share one SD threshold."""
+    parts = [np.asarray(p, dtype=float) for p in parts if len(p)]
+    if sum(len(p) for p in parts) < 3:
+        return None
+    if sd is None:
+        sd = float(np.std(np.concatenate(parts), ddof=1))
+    legs = np.array([e for p in parts for e in _excursions(p, sd)])
+    means = [np.abs(side).mean() for side in (legs[legs > 0], legs[legs < 0]) if side.size]
+    return float(np.mean(means)) if means else 0.0
 
 
 def mage(bg, sd: float | None = None) -> float | None:
-    """Mean amplitude of excursions exceeding 1 SD of the series.
-
-    ``sd`` may be supplied (e.g. the report's ddof=1 SD); otherwise it is
-    computed with ddof=1. Returns ``0.0`` for a flat series and ``None`` when
-    there are too few readings to form an excursion.
-    """
+    """MAGE of one continuous trace. ``None`` below 3 readings, ``0.0`` if flat."""
     arr = np.asarray(bg, dtype=float).ravel()
-    arr = arr[~np.isnan(arr)]
-    if arr.size < 3:
-        return None
-    threshold = float(np.std(arr, ddof=1)) if sd is None else float(sd)
-    if threshold == 0.0:
-        return 0.0
-
-    # Turning points: indices where the sign of the successive delta flips,
-    # plus the two endpoints.
-    deltas = np.diff(arr)
-    nonzero = deltas[deltas != 0]
-    if nonzero.size == 0:
-        return 0.0
-    turning_idx = [0]
-    last_sign = 0
-    for i, d in enumerate(deltas):
-        if d == 0:
-            continue
-        sign = 1 if d > 0 else -1
-        if last_sign != 0 and sign != last_sign:
-            turning_idx.append(i)  # the point before the reversal is the extremum
-        last_sign = sign
-    turning_idx.append(arr.size - 1)
-    turning_vals = arr[np.array(sorted(set(turning_idx)))]
-
-    amplitudes = np.abs(np.diff(turning_vals))
-    qualifying = amplitudes[amplitudes > threshold]
-    if qualifying.size == 0:
-        return 0.0
-    return float(np.mean(qualifying))
+    return mage_segments([arr[~np.isnan(arr)]], sd)
