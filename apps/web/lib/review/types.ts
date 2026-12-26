@@ -171,7 +171,16 @@ export interface FindingsDoc {
   origin: string;
   facts: Record<string, Fact>;
   findings: Finding[];
-  not_enough_data: { id: string; reason: string }[];
+  not_enough_data: { id: string; title?: string; reason: string }[];
+  /** Judged, and not consistent enough to report. Absent in older files. */
+  checked_not_reported?: { id: string; title: string; reason: string }[];
+  /** Movement since the period before, or null when it can't be compared. */
+  changes?: {
+    previous_end: string;
+    days: number;
+    items: { id: string; title: string; text: string; verdict: Change["verdict"] }[];
+    cautions: string[];
+  } | null;
   narrative?: {
     author: string;
     overview: string;
