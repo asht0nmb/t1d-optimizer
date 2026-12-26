@@ -99,3 +99,11 @@ def test_report_shows_counts_and_no_readings():
     text = render(audit({"cgm": _cgm([0, 5]).assign(bg_mgdl=[0, 123])}))
     assert "1 of 2" in text
     assert "123" not in text and "2026" not in text and "P1" not in text
+
+
+def test_an_hour_run_twice_is_counted():
+    normal = pd.date_range("2026-03-02 08:00", periods=36, freq="5min", tz="UTC")
+    again = pd.date_range("2026-03-02 09:02", periods=12, freq="5min", tz="UTC")
+    basal = pd.DataFrame({"timestamp": normal.append(again), "pump_serial": "A"})
+    found = _status({"basal": basal}, "basal: no hour runs twice")
+    assert (found.count, found.out_of, found.status) == (1, 3, "look")

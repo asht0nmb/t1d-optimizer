@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 
 from apps.local.dates import iter_dates_in_window
 from apps.local.metrics import compute_tir_percent
+from detection.readings import glucose_values
 
 C_TIR_GOOD = "#2E7D32"
 C_TIR_OK = "#FFA000"
@@ -57,9 +58,10 @@ def build_plotly_tir_trend_figure(
         day_df = cgm.loc[mask]
         if day_df.empty:
             continue
+        bg = glucose_values(day_df)
         xs.append(d)
-        ys.append(compute_tir_percent(day_df["bg_mgdl"], low=low, high=high))
-        counts.append(len(day_df))
+        ys.append(compute_tir_percent(bg, low=low, high=high))
+        counts.append(len(bg))
 
     if not xs:
         return _placeholder("No CGM days in selected range.")

@@ -26,6 +26,11 @@ def test_zero_is_used_only_when_its_status_is_known():
     assert out["bg_mgdl"].tolist() == [400, 40, 100]
 
 
+def test_a_missing_status_changes_nothing_in_string_columns():
+    status = pd.array([None, "high"], dtype="string")
+    assert clean_cgm(_cgm([100, 0], glucose_status=status))["bg_mgdl"].tolist() == [100, 400]
+
+
 def test_do_not_show_is_excluded():
     out = clean_cgm(_cgm([100, 110], glucose_status=["value", "do_not_show"]))
     assert out["bg_mgdl"].tolist() == [100]
