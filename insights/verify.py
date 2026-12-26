@@ -2,9 +2,17 @@
 
 The model writes placeholders, never digits, so a wrong number can't appear.
 What is left to catch is wording: the right number beside the wrong label, a
-reversed direction, advice, causes, and claims the finding never made. The
-word lists catch known phrasings and not every possible one. When a check is
-unsure it rejects, because the replacement is a correct sentence from code.
+reversed direction, advice, causes, and claims the finding never made.
+
+The main defence is a list of allowed words, not of forbidden ones. A sentence
+may use the finding's own words, plain connecting words, and words for the
+finding's direction. Any other word rejects it. A first version that only
+listed forbidden words let through 20 of 125 bad sentences written by someone
+who hadn't seen the list. The forbidden patterns below remain for
+combinations of allowed words, and to give a model a useful reason on retry.
+
+When unsure this rejects, because the replacement is a correct sentence from
+code.
 """
 
 from __future__ import annotations
@@ -58,15 +66,24 @@ _DIAGNOSIS = re.compile(
     r"unhealthy|excellent|great|good|bad|poor\w*|well[- ]controlled|control|controlled|"
     r"problem\w*|issue\w*|fail\w*|unfortunately|fortunately|stable|optimal|ideal|goal|goals)\b", re.I)
 
-# Topics a sentence may mention only when its finding is about them.
-_TOPICS = re.compile(
-    r"\b(overnight|nights?|nighttime|sleep\w*|asleep|bedtime|morning|mornings|breakfasts?|midday|"
-    r"noon|lunch\w*|afternoons?|evenings?|dinners?|weekends?|weekdays?|mon|tue|wed|thu|fri|sat|sun|"
-    r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?|meals?|snack\w*|food|eat\w*|ate|carb\w*|bolus\w*|"
-    r"basal\w*|insulin|correction\w*|exercis\w*|activ\w*|stress\w*|illness|sick\w*|alcohol|"
-    r"drink\w*|caffeine|coffee|hormon\w*|site|sensor\w*|cannula|infusion|pump|suspen\w*|"
-    r"control-iq|algorithm|work\w*|travel\w*|week|weeks|month|months|yesterday|today|tomorrow|"
-    r"increasingly|worsen\w*|improv\w*|trend\w*|lately|recently)\b", re.I)
+# Words that carry no claim of their own.
+_NEUTRAL = frozenset("""
+a an the this that these those there it its they them their which when where while whereas and or but
+of in on at by to from for with within between during across over after before until into through as
+than then versus vs against compared comparison both each other others rest remaining remainder
+was were is are had has have been being did
+glucose level levels value values reading readings figure figures share amount time times period
+range typical typically usual usually median recorded measured logged entered showed shown seen
+observed found came stood reached reaching took taken day days hour hours occasion occasions
+no without any same again back get getting got return returned returning
+""".split())
+_DIRECTION_WORDS = {
+    "higher": "higher larger bigger greater more rise rises rose risen rising increase increases "
+              "increased climb climbs climbed climbing up went going above further",
+    "lower": "lower less smaller reduced",
+    "slower": "slower longer more recover recovered recovering recovery",
+    "low": "low lows lowest minimum below went going dropped fell dipped episode episodes",
+}
 
 _OPPOSITE = {
     "higher": r"\b(lower|less|fell|falls?|fallen|dropp?\w*|declin\w*|decreas\w*|smaller|reduc\w*|fewer|below)\b",
@@ -86,8 +103,8 @@ def check(
         text: Model output with ``{{fact}}`` placeholders.
         facts: The only facts this sentence may use.
         direction: The finding's direction, or None for the overview.
-        context: Code-written title and summary. Topics absent from it and from
-            the fact labels are treated as claims the data doesn't support.
+        context: Code-written title and summary. Their words, and those of the
+            fact labels, are the only ones allowed besides neutral ones.
         require_all: Whether every fact must appear, so that a comparison is
             never reported with one side missing.
     """
@@ -96,8 +113,8 @@ def check(
     bare = PLACEHOLDER.sub(" ", text)
     reasons = []
 
-    def ban(pattern: re.Pattern | str, why: str) -> None:
-        hit = re.search(pattern, bare, re.I)
+    def ban(pattern: re.Pattern, why: str) -> None:
+        hit = pattern.search(bare)
         if hit:
             reasons.append(f'{why}: "{hit.group(0).strip()}"')
 
@@ -119,7 +136,7 @@ def check(
     ban(_CAUSE, "claims or hints at a cause")
     ban(_DIAGNOSIS, "judges or diagnoses")
     if direction:
-        ban(_OPPOSITE[direction], f"wording conflicts with a '{direction}' finding")
+        ban(re.compile(_OPPOSITE[direction], re.I), f"wording conflicts with a '{direction}' finding")
 
     unknown = sorted(set(used) - set(facts))
     if unknown:
@@ -132,41 +149,81 @@ def check(
     if len(used) != len(set(used)):
         reasons.append("uses a placeholder more than once")
 
-    allowed = " ".join([context, *(f.label for f in facts.values()),
-                        *(a for f in facts.values() for a in f.anchors)]).lower()
-    for hit in _TOPICS.finditer(bare):
-        word = hit.group(0).lower()
-        stem = word[:-1] if word.endswith("s") else word
-        if not re.search(rf"\b{re.escape(stem)}", allowed):
-            reasons.append(f'mentions "{word}", which this finding is not about')
-            break
+    source = " ".join([context, *(f.label for f in facts.values()),
+                       *(a for f in facts.values() for a in f.anchors)])
+    allowed = {_stem(w) for w in _words(PLACEHOLDER.sub(" ", source))} | {
+        _stem(w) for w in _NEUTRAL | set(_DIRECTION_WORDS.get(direction or "", "").split())}
+    extra = list(dict.fromkeys(w for w in _words(bare) if _stem(w) not in allowed))
+    if extra:
+        reasons.append("uses words the observation does not: " + ", ".join(extra[:6]))
     reasons += _mislabelled(text, facts)
     return reasons
 
 
+_CLAUSE = re.compile(
+    r"[,;:]|\b(?:and|but|while|whereas|compared|versus|vs|against|than|with)\b", re.I)
+_COUNT_LEAD = {"on", "in", "for", "during", "across", "over"}
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+", text.lower())
+
+
+def _stem(word: str) -> str:
+    """Treat singular and plural as one word."""
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
 def _mislabelled(text: str, facts: dict[str, Fact]) -> list[str]:
-    """Catch a value placed nearest to another fact's name."""
+    """Catch a value placed with another fact's name, or in the wrong role."""
     reasons = []
-    for sentence in re.split(r"(?<=[.;])\s+", text):
-        spans = []  # (start, end, owner)
-        for f in facts.values():
-            for a in f.anchors:
-                for m in re.finditer(rf"\b{re.escape(a)}\b", sentence, re.I):
-                    if not any(s <= m.start() and m.end() <= e for s, e in _spans(sentence)):
-                        spans.append((m.start(), m.end(), f.id))
-        if len({o for *_, o in spans}) < 2:
+    for m in PLACEHOLDER.finditer(text):
+        fact = facts.get(m.group(1))
+        if fact is None:
             continue
+        before = re.findall(r"[a-z]+", text[:m.start()].lower())[-1:]
+        after = re.match(r"\s*(?:of\s+the\s+)?([a-z%/]+)", text[m.end():].lower())
+        if after and after.group(1) in ("nights", "days", "minutes", "mg", "mg/dl", "%", "points"):
+            reasons.append(f"repeats the unit after {fact.id}; the value already includes it")
+        counts_days = fact.unit in ("nights", "days")
+        if counts_days and not _COUNT_LEAD & set(before):
+            reasons.append(f'{fact.id} is a number of {fact.unit}; write "on {{{{{fact.id}}}}}"')
+        if not counts_days and before in (["on"], ["during"], ["across"]):
+            reasons.append(f"uses {fact.id} as if it were a number of days")
+
+    for sentence in re.split(r"(?<=[.;])\s+", text):
+        cuts = [0, *(c.start() for c in _CLAUSE.finditer(sentence)), len(sentence)]
         for m in PLACEHOLDER.finditer(sentence):
-            if m.group(1) not in facts or not facts[m.group(1)].anchors:
+            fact = facts.get(m.group(1))
+            if fact is None or not fact.anchors:
                 continue
-            near = min(spans, key=lambda s: max(s[0] - m.end(), m.start() - s[1], 0))
-            distance = max(near[0] - m.end(), m.start() - near[1], 0)
-            ties = {
-                o for s, e, o in spans if max(s - m.end(), m.start() - e, 0) == distance
-            }
-            if m.group(1) not in ties:
-                reasons.append(f"places {m.group(1)} next to the name of {near[2]}")
+            # Only facts in the same unit can be swapped without it showing.
+            rivals = [f for f in facts.values() if f.unit == fact.unit and f.anchors]
+            names = _names(sentence, rivals)
+            if len(rivals) < 2 or not names:
+                continue
+            start = max(c for c in cuts if c <= m.start())
+            end = min(c for c in cuts if c >= m.end())
+            here = [n for n in names if n[0] >= start and n[1] <= end]
+            if not here:  # "After closely spaced meals, it took {{x}}": look back first
+                earlier = [n for n in names if n[1] <= start]
+                here = [max(earlier)] if earlier else names
+            gap = {n: max(n[0] - m.end(), m.start() - n[1], 0) for n in here}
+            nearest = {owner for (_, _, owner), d in gap.items() if d == min(gap.values())}
+            if fact.id not in nearest:
+                reasons.append(f"places {fact.id} next to the name of {sorted(nearest)[0]}")
     return reasons
+
+
+def _names(sentence: str, facts: list[Fact]) -> list[tuple[int, int, str]]:
+    """Where each fact is named, as (start, end, fact id), outside placeholders."""
+    taken = _spans(sentence)
+    return [
+        (m.start(), m.end(), f.id)
+        for f in facts for a in f.anchors
+        for m in re.finditer(rf"\b{re.escape(a)}\b", sentence, re.I)
+        if not any(s <= m.start() and m.end() <= e for s, e in taken)
+    ]
 
 
 def _spans(sentence: str) -> list[tuple[int, int]]:

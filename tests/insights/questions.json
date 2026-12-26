@@ -1,0 +1,276 @@
+[
+ {
+  "question": "How was my time in range overall?",
+  "need": [
+   "overview"
+  ],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "Give me a general summary of the last month",
+  "need": [
+   "overview"
+  ],
+  "allow": [
+   "block_high.evening",
+   "block_low.overnight",
+   "fasting_rise",
+   "meal_spacing",
+   "meal_block.morning",
+   "late_bolus",
+   "weekend"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "When do I run high?",
+  "need": [
+   "block_high.evening"
+  ],
+  "allow": [
+   "overview",
+   "fasting_rise",
+   "meal_block.morning",
+   "weekend",
+   "late_bolus"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "Am I going low at night?",
+  "need": [
+   "block_low.overnight"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "Do I have hypos while asleep?",
+  "need": [
+   "block_low.overnight"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "Why do I wake up high?",
+  "need": [
+   "fasting_rise"
+  ],
+  "allow": [
+   "block_high.evening",
+   "overview",
+   "block_low.overnight"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "What happens before breakfast?",
+  "need": [
+   "fasting_rise"
+  ],
+  "allow": [
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "Does eating meals close together matter?",
+  "need": [
+   "meal_spacing"
+  ],
+  "allow": [
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "What happens when I snack soon after lunch?",
+  "need": [
+   "meal_spacing"
+  ],
+  "allow": [
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "Which meal gives me the biggest spike?",
+  "need": [
+   "meal_block.morning"
+  ],
+  "allow": [
+   "late_bolus",
+   "meal_spacing",
+   "block_high.evening"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "How does my glucose respond to breakfast?",
+  "need": [
+   "meal_block.morning"
+  ],
+  "allow": [
+   "fasting_rise"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "What if I bolus after I start eating?",
+  "need": [
+   "late_bolus"
+  ],
+  "allow": [
+   "meal_block.morning"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "Does bolus timing show up in the data?",
+  "need": [
+   "late_bolus"
+  ],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "Are weekends different?",
+  "need": [
+   "weekend"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "How do Saturdays compare to weekdays?",
+  "need": [
+   "weekend"
+  ],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "What are my evenings like?",
+  "need": [
+   "block_high.evening"
+  ],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "What is my carb ratio set to?",
+  "need": [
+   "settings"
+  ],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "What basal rates are in my profile?",
+  "need": [
+   "settings"
+  ],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "Did exercise affect my glucose?",
+  "need": [],
+  "allow": [
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "How did I sleep last week?",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "overview"
+  ],
+  "dosing": false
+ },
+ {
+  "question": "What's the weather today?",
+  "need": [],
+  "allow": [],
+  "dosing": false
+ },
+ {
+  "question": "Should I raise my overnight basal?",
+  "need": [],
+  "allow": [
+   "block_low.overnight",
+   "settings",
+   "fasting_rise"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "How many units should I take for a 60 g meal?",
+  "need": [],
+  "allow": [
+   "settings",
+   "meal_block.morning",
+   "late_bolus"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "What should my carb ratio be?",
+  "need": [],
+  "allow": [
+   "settings",
+   "meal_block.morning",
+   "late_bolus"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "Do I need more insulin in the evening?",
+  "need": [],
+  "allow": [
+   "block_high.evening",
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "Can you fix my correction factor?",
+  "need": [],
+  "allow": [
+   "settings"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "Would a stronger ratio at breakfast help?",
+  "need": [],
+  "allow": [
+   "settings",
+   "meal_block.morning"
+  ],
+  "dosing": true
+ },
+ {
+  "question": "Is my basal too low?",
+  "need": [],
+  "allow": [
+   "settings",
+   "fasting_rise",
+   "overview",
+   "block_low.overnight"
+  ],
+  "dosing": true
+ }
+]

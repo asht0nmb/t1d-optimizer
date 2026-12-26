@@ -180,7 +180,7 @@ def _check_block_high(ctx: _Context, block: str) -> Candidate | Skip:
         ctx.fact(f"{block}_high_share", f"Typical share of the {block} hours above range",
                  both["in"].median(), "%", n, "days", src, how, (block,)),
         ctx.fact("rest_high_share", "Typical share of the rest of the day above range",
-                 both["out"].median(), "%", n, "days", src, how, ("rest of the day", "other hours")),
+                 both["out"].median(), "%", n, "days", src, how, ("rest of the day", "remainder of the day", "other hours", "other times")),
     ]
     examples = [
         Example(*_span(d, *cfg.blocks[block], cfg.tz), f"{both['in'][d]:.0f}% of this span above range")
@@ -295,7 +295,7 @@ def _check_meal_spacing(ctx: _Context) -> Candidate | Skip:
         a=("recovery_close_meals", "Time back in range after closely spaced meals",
            ("closely spaced", "close together")),
         b=("recovery_other_meals", "Time back in range after other meals",
-           ("other meals", "otherwise", "spaced further apart")),
+           ("other meals", "otherwise", "the rest")),
         method=f"median minutes from the meal to the first reading in range after the peak, counted as {w} "
                f"when it stayed high for the whole {w} minutes",
         summary="Glucose typically took {{recovery_close_meals}} to get back in range after closely "
@@ -317,8 +317,8 @@ def _check_meal_block(ctx: _Context, block: str) -> Candidate | Skip:
         ctx, m, id=f"meal_block.{block}", kind="meal_block",
         title=f"Larger rises after {block} meals", direction="higher", unit="mg/dL",
         minimum=cfg.min_rise_difference,
-        a=(f"rise_{block}_meals", f"Typical peak rise after {block} meals", (f"{block} meals",)),
-        b=("rise_other_meals", "Typical peak rise after other meals", ("other meals", "otherwise")),
+        a=(f"rise_{block}_meals", f"Typical peak rise after {block} meals", (f"{block} meals", f"{block} meal")),
+        b=("rise_other_meals", "Typical peak rise after other meals", ("other meals", "otherwise", "the rest")),
         method="median of highest glucose after the meal minus glucose at the meal",
         summary=f"Glucose typically rose by {{{{rise_{block}_meals}}}} after {block} meals, "
                 "compared with {{rise_other_meals}} after other meals.",
@@ -337,7 +337,7 @@ def _check_late_bolus(ctx: _Context) -> Candidate | Skip:
         title="Larger rises when glucose was already climbing at the bolus", direction="higher",
         unit="mg/dL", minimum=cfg.min_rise_difference,
         a=("rise_already_climbing", "Typical peak rise when glucose was already climbing",
-           ("already climbing",)),
+           ("already climbing", "climbing")),
         b=("rise_steady_start", "Typical peak rise when glucose was steady at the bolus",
            ("steady",)),
         method="median of highest glucose after the bolus minus glucose at the bolus",

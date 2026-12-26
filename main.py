@@ -59,6 +59,22 @@ def main():
         help="Launch the local Streamlit dashboard (apps/local)",
     )
 
+    review_parser = sub.add_parser(
+        "review", help="Recurring patterns over a period, each traced to its numbers"
+    )
+    review_parser.add_argument("--end-date", required=True, help="Last day to include (YYYY-MM-DD)")
+    review_parser.add_argument("--days", type=int, default=28, help="Days to include (default 28)")
+    review_parser.add_argument("--synthetic", metavar="SCENARIO", help="Use a made-up patient instead of stored data")
+    review_parser.add_argument("--ask", metavar="QUESTION", help="Answer a question from the review")
+    review_parser.add_argument("--json", action="store_true", help="Print the document as JSON")
+    review_parser.add_argument("--no-model", action="store_true", help="Ignore insights.model in the config")
+
+    eval_parser = sub.add_parser(
+        "insights-eval", help="Score the insights layer on made-up patients"
+    )
+    eval_parser.add_argument("--seeds", type=int, default=20, help="Patients per scenario (default 20)")
+    eval_parser.add_argument("--json", action="store_true", help="Print full results as JSON")
+
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -92,6 +108,10 @@ def main():
     elif args.command == "doctor":
         from scripts.doctor import doctor
         doctor()
+
+    elif args.command in ("review", "insights-eval"):
+        from insights import cli
+        sys.exit(cli.review(args) if args.command == "review" else cli.evaluate(args))
 
     elif args.command == "dashboard":
         import subprocess
