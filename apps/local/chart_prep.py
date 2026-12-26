@@ -9,6 +9,7 @@ import pandas as pd
 
 from core.alarm_registry import ALARMS, OCCLUSION_NAMES
 from core.metrics.cgm_metrics import time_in_range
+from detection.readings import glucose_values
 from ingestion.view_data import ViewMode, basal_by_day
 from scripts.daily_viz import (
     _cluster_boluses,
@@ -121,8 +122,9 @@ def _compute_stats(
     low: float,
     high: float,
 ) -> DayStats:
-    bg = cgm["bg_mgdl"]
-    # cgm is guaranteed non-empty here (slice_day_frames returns None on empty).
+    # The shared cleaning rule (docs/decisions/0200): no zeros in the mean, and
+    # one value per reading.
+    bg = glucose_values(cgm)
     tir = time_in_range(bg, low, high)
     tdd_bolus = bolus["insulin_units"].sum() if not bolus.empty else 0.0
     meals = requests[requests["carbs_g"] > 0] if not requests.empty else pd.DataFrame()
@@ -132,7 +134,7 @@ def _compute_stats(
         sd = 0.0
     return DayStats(
         tir_pct=float(tir),
-        avg_bg=float(bg.mean()),
+        avg_bg=float(bg.mean()) if len(bg) else float("nan"),
         sd_bg=sd,
         tdd_bolus=float(tdd_bolus),
         tdd_basal=float(tdd_basal),

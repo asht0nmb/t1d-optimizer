@@ -15,6 +15,7 @@ import pandas as pd
 from apps.personal.cron.live_health import LiveSummary
 from core.bolus_labels import is_meal
 from core.metrics.cgm_metrics import time_in_range
+from detection.readings import glucose_values
 
 DISCLAIMER = "Observations only — not medical advice."
 
@@ -51,7 +52,9 @@ def build_day_digest(
     high: float,
 ) -> str:
     """One-day digest: TIR, mean BG, readings, bolus, carbs, alerts."""
-    bg = cgm["bg_mgdl"] if "bg_mgdl" in cgm.columns else pd.Series(dtype=float)
+    # The shared cleaning rule (docs/decisions/0200): zeros stay out of the
+    # mean, and a backfilled copy of a reading is not counted twice.
+    bg = glucose_values(cgm)
     n_readings = int(len(bg))
     tir = compute_tir(bg, low=low, high=high)
     mean_bg = float(bg.mean()) if n_readings else None
