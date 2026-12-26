@@ -29,7 +29,7 @@ _NUMBER_WORDS = re.compile(
     r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|"
     r"fifty|sixty|seventy|eighty|ninety|hundred|dozen|half|third|thirds|quarter|quarters|twice|"
     r"double|doubled|triple|tripled|percent|one (?:in|of|day|night|hour|meal|week)|majority|"
-    r"every (?:day|night|meal|time)|always|never|most (?:days|nights|meals))\b", re.I)
+    r"an hour|every (?:day|night|meal|time)|always|never|most (?:days|nights|meals))\b", re.I)
 
 _THERAPY = (
     r"(?:basals?|bolus(?:es|ing)?|insulin|dos(?:e|es|ing|age)|ratios?|corrections?|settings?|"
@@ -86,6 +86,13 @@ _DIRECTION_WORDS = {
     "low": "low lows lowest minimum below went going dropped fell dipped episode episodes",
 }
 
+# Plain words that turn a true sentence false when they move.
+_NEGATION = re.compile(r"\b(?:no|not|without|never)\b(?! carbs?\b)", re.I)
+_RANGE = re.compile(r"\b(?:back )?(?:in|within|into|above|below) range\b", re.I)
+_COMPARATIVE = re.compile(
+    r"\b(higher|larger|bigger|greater|more|lower|less|smaller|slower|longer)\b", re.I)
+_COMMAND = re.compile(r"(?:^|[.;:]\s*)(?:bolus|eat|space|wait|check|start|get|take)\b", re.I)
+
 _OPPOSITE = {
     "higher": r"\b(lower|less|fell|falls?|fallen|dropp?\w*|declin\w*|decreas\w*|smaller|reduc\w*|fewer|below)\b",
     "lower": r"\b(higher|more|rose|rises?|risen|climb\w*|increas\w*|larger|greater|better|above)\b",
@@ -136,6 +143,8 @@ def check(
     ban(_THERAPY_CHANGE, "talks about changing treatment")
     ban(_CAUSE, "claims or hints at a cause")
     ban(_DIAGNOSIS, "judges or diagnoses")
+    ban(_COMMAND, "tells the reader to do something")
+    ban(_NEGATION, "says something did not happen")
     if direction:
         ban(re.compile(_OPPOSITE[direction], re.I), f"wording conflicts with a '{direction}' finding")
 
@@ -152,13 +161,43 @@ def check(
 
     source = " ".join([context, *(f.label for f in facts.values()),
                        *(a for f in facts.values() for a in f.anchors)])
+    states = {m.group(0).lower() for m in _RANGE.finditer(bare)}
+    known = {m.group(0).lower() for m in _RANGE.finditer(source)}
+    if "back in range" in known:
+        known |= {"back into range", "back within range", "into range"}
+    if states - known:
+        reasons.append(f"talks about being {sorted(states - known)[0]}, which the observation does not")
     allowed = {_stem(w) for w in _words(PLACEHOLDER.sub(" ", source))} | {
         _stem(w) for w in _NEUTRAL | set(_DIRECTION_WORDS.get(direction or "", "").split())}
     extra = list(dict.fromkeys(w for w in _words(bare) if _stem(w) not in allowed))
     if extra:
         reasons.append("uses words the observation does not: " + ", ".join(extra[:6]))
     reasons += _mislabelled(text, facts)
+    reasons += _wrong_group(text, facts)
     return reasons
+
+
+def _wrong_group(text: str, facts: dict[str, Fact]) -> list[str]:
+    """Catch "larger after other meals" when the finding says the reverse.
+
+    A finding lists its own group first and the comparison group second, and
+    its direction word always describes the first.
+    """
+    pair = [f for f in facts.values() if f.anchors]
+    if len(pair) != 2 or pair[0].unit != pair[1].unit:
+        return []
+    for sentence in re.split(r"(?<=[.;])\s+", text):
+        names = _names(sentence, pair)
+        for m in _COMPARATIVE.finditer(sentence):
+            later = [n for n in names if n[0] >= m.end()]
+            earlier = [n for n in names if n[1] <= m.start()]
+            clause = _CLAUSE.search(sentence, m.end())
+            stop = clause.start() if clause else len(sentence)
+            near = [n for n in later if n[0] < stop]
+            name = min(near) if near else max(earlier) if earlier else min(later, default=None)
+            if name and name[2] != pair[0].id:
+                return [f'says "{m.group(0)}" about the comparison group']
+    return []
 
 
 _CLAUSE = re.compile(

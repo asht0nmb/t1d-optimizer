@@ -16,7 +16,10 @@ from insights.models import ModelClient, ModelError, require_allowed
 
 # Questions the project will not answer, whoever words them.
 _DOSING = re.compile(
-    r"\b(how much insulin|how many units|dos(?:e|es|ing)|(?:what|which) (?:should|would|could) (?:my|i)|"
+    r"\b(how much insulin (?:should|do i need|to|would|for)|how many units|pre-?bolus\w*.{0,20}\b(?:early|long|soon)|(?:early|long|soon)\b.{0,20}pre-?bolus\w*|"
+    r"(?:would|should|could) you (?:change|do|set)|worth (?:doing|trying)|skip (?:the |a |my )?bolus|"
+    r"(?:settings?|ratios?|basals?|isf|factor|target|dose)\b.{0,20}\b(?:right|wrong|off|correct|ok|okay)|"
+    r"(?:what|which) (?:should|would|could) (?:my|i)\b(?! a1c)|"
     r"should i|do i need|(?:change|raise|lower|increase|decrease|adjust|set|fix|reduce|tweak)\b.{0,40}"
     r"\b(?:basals?|ratios?|insulin|settings?|isf|correction|targets?|sensitivity|bolus\w*|rates?)|"
     r"right (?:settings?|ratio|basal)|"
@@ -31,7 +34,9 @@ NOTHING = "Nothing in this review answers that."
 
 SYSTEM = """You match a question to entries in a diabetes data review.
 Reply with the ids of the entries that help answer the question, separated by commas.
-If none help, reply with the single word none. Reply with ids only."""
+If none help, reply with the single word none.
+If the question asks for a dose, for a settings change, or whether a setting or dose is right, also add the word dosing.
+Reply with ids and those words only."""
 
 # Topics answered straight from the metric suite.
 _METRIC_TOPICS = {
@@ -109,7 +114,7 @@ def ask(
     if client is not None:
         require_allowed(client, origin=document["origin"], cfg=model_config)
     known = entries(document)
-    picked_by, ids = "keywords", None
+    picked_by, ids, dosing = "keywords", None, bool(_DOSING.search(question))
     if client is not None:
         listing = "\n".join(f"{i}: {title}" for i, (title, _) in known.items())
         try:
@@ -117,11 +122,15 @@ def ask(
         except ModelError:
             reply = None
         if reply is not None:
-            ids, picked_by = _parse(reply, known), client.name
+            ids = _parse(reply, known)
+            # Either the patterns or the model can mark a question as dosing.
+            dosing = dosing or "dosing" in reply.lower()
+        if ids is not None:
+            picked_by = client.name
     if ids is None:
         ids = _by_keyword(question, known)
     body = "\n\n".join(known[i][1] for i in ids)
-    if _DOSING.search(question):
+    if dosing:
         related = f" What the data shows on the topic:\n\n{body}" if ids else ""
         return Answer(DECLINE + related, tuple(ids), True, picked_by)
     return Answer(body or NOTHING, tuple(ids), False, picked_by)
@@ -133,7 +142,7 @@ def _parse(reply: str, known: dict) -> list[str] | None:
     ids = [i for i in dict.fromkeys(tokens) if i in known]
     if ids:
         return ids
-    return [] if "none" in tokens else None
+    return [] if {"none", "dosing"} & set(tokens) else None
 
 
 def _by_keyword(question: str, known: dict) -> list[str]:
