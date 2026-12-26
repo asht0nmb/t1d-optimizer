@@ -4,11 +4,24 @@ None of this has been done. Production and the local files still hold v4 data. T
 
 ## 1. Look at your data without downloading anything
 
+Before the branch is merged, open it in a second folder so your working copy stays as it is. From your `t1d-engine` folder:
+
+```bash
+git fetch origin claude/project-thread-nso5tj
+git worktree add ../t1d-combined FETCH_HEAD
+mkdir -p ../t1d-combined/data && cp -R data/processed ../t1d-combined/data/
+cd ../t1d-combined && uv sync --group local
+```
+
+Then, in that folder:
+
 ```bash
 uv run python main.py upgrade                       # writes data/upgraded, leaves data/processed alone
 uv run python main.py audit --data data/upgraded    # counts only, nothing personal
-uv run python main.py review --open                 # dashboard on this computer
+uv run python main.py review --open                 # dashboard on this computer, needs Node.js
 ```
+
+`review`, `metrics`, `insights`, `check`, `viz` and `dashboard` read `data/upgraded` once it exists, until `data/processed` changes or is in the current format. `--data FOLDER` picks another folder.
 
 `upgrade` corrects names, bolus labels, suspension causes, gaps, sensor sessions and site changes. It can't bring back fields v4 threw away.
 

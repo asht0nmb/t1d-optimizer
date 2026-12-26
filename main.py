@@ -4,6 +4,7 @@ import argparse
 import datetime
 import logging
 import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -87,7 +88,7 @@ def main():
     audit_parser.add_argument("--data", default="data/processed", help="Folder to check")
     audit_parser.add_argument("--json", action="store_true", help="Print the results as JSON")
 
-    sub.add_parser(
+    dashboard_parser = sub.add_parser(
         "dashboard",
         help="Launch the local Streamlit dashboard (apps/local)",
     )
@@ -119,6 +120,16 @@ def main():
     eval_parser.add_argument("--seeds", type=int, default=20, help="Patients per scenario (default 20)")
     eval_parser.add_argument("--json", action="store_true", help="Print full results as JSON")
 
+    reading = {
+        "check": check_parser, "viz": viz_parser, "metrics": metrics_parser,
+        "dashboard": dashboard_parser, "review": review_parser, "insights": insights_parser,
+    }
+    for reader in reading.values():
+        reader.add_argument(
+            "--data",
+            help="Folder to read (default: data/upgraded when it is newer than data/processed, which is in an older format)",
+        )
+
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -126,6 +137,15 @@ def main():
         format="%(asctime)s %(name)s [%(levelname)s] %(message)s",
         datefmt="%H:%M:%S",
     )
+
+    if args.command in reading:
+        from ingestion import storage
+
+        # Every reader below goes through this one setting.
+        chosen = Path(args.data) if args.data else storage.reading_dir()
+        if chosen != storage.PROCESSED_DIR:
+            print(f"Reading {chosen}", file=sys.stderr)
+        storage.PROCESSED_DIR = chosen
 
     if args.command == "fetch":
         from ingestion import run_full_fetch, set_aside
@@ -170,7 +190,7 @@ def main():
 
         try:
             suite, comparison = build(
-                ParquetStorage(root="data/processed"), load_config(),
+                ParquetStorage(root=storage.PROCESSED_DIR), load_config(),
                 end=args.end, days=args.days, compare=args.compare,
             )
         except ValueError as e:
@@ -178,8 +198,8 @@ def main():
         print(render(suite, comparison, explain=args.explain))
 
     elif args.command == "dashboard":
+        import os
         import subprocess
-        from pathlib import Path
 
         try:
             import streamlit  # noqa: F401
@@ -194,6 +214,7 @@ def main():
         subprocess.run(
             [sys.executable, "-m", "streamlit", "run", str(app)],
             check=True,
+            env={**os.environ, "T1D_DATA_DIR": str(storage.PROCESSED_DIR.resolve())},
         )
 
     elif args.command == "review":

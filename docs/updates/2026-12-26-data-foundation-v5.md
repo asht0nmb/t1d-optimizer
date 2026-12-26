@@ -8,6 +8,7 @@ The pump builders were rewritten so that stored columns mean what their names sa
 - `core/` gained one module per rule: `cgm_quality`, `pump_clock`, `insulin_delivery`, `bolus_labels`, `alarm_registry`, `event_codes`, `field_labels`, `relabel` and `data_audit`.
 - Every report, chart and detector uses those modules. Basal totals change because suspensions and silence no longer count as delivery, and meal counts change because a meal needs carbs.
 - New commands: `upgrade`, `rebuild` and `audit`. `fetch --clean` keeps the previous files.
+- After `upgrade`, the commands that only read use `data/upgraded` without being told. `--data` picks another folder.
 - The nightly sync refuses a database of another pipeline version and fails when a fetch returns nothing.
 - Migration 0004 and its rollback are written and not applied.
 - Next.js went from 16.4.0 to 16.4.6 for published security advisories.
