@@ -154,3 +154,13 @@ export function neighbours(days: ReviewDay[], date: string) {
   const i = days.findIndex((d) => d.date === date);
   return { previous: days[i - 1] ?? null, next: days[i + 1] ?? null };
 }
+
+/** Why the carbs of a day and of its listed boluses differ. */
+export function carbNotes(day: ReviewDay): string[] {
+  const { earlier, later, undelivered } = day.carbs_apart;
+  return [
+    later ? `${later} g was entered before midnight for a bolus delivered after it, so that bolus is on the next day.` : "",
+    earlier ? `${earlier} g on this day's boluses was entered before midnight and counts toward the day before.` : "",
+    undelivered ? `${undelivered} g was entered with no delivered bolus on record.` : "",
+  ].filter(Boolean);
+}

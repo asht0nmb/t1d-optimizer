@@ -20,7 +20,7 @@ import yaml
 
 from core.field_labels import FIELDS
 from core.metrics.compare import compare_suites
-from core.metrics.preprocess import clean_cgm
+from core.metrics.preprocess import clean_cgm, has_true_time
 from core.metrics.registry import METRICS
 from core.metrics.report import ReportWindow
 from core.metrics.settings import MetricSettings
@@ -89,6 +89,8 @@ class _Clock:
 
     def __init__(self, tz: str) -> None:
         self.tz = tz
+        # Autumn days on which the pump ran straight through the repeated hour.
+        self.skipped: set[dt.date] = set()
 
     def local(self, value: Any) -> pd.Timestamp:
         stamp = pd.Timestamp(value)
@@ -116,14 +118,16 @@ def _pieces(clock: _Clock, day: dt.date) -> list[tuple[pd.Timestamp, pd.Timestam
     """The stretches of a day over which the wall clock runs evenly.
 
     One piece on most days. Two on a day when the clocks change, so that no
-    interval is measured across the change.
+    interval is measured across the change. A pump that did not repeat the hour
+    in autumn has no records there, so the second piece starts after it.
     """
     a, b = clock.midnight(day), clock.midnight(day + dt.timedelta(days=1))
     if a.utcoffset() == b.utcoffset():
         return [(a, b)]
     hours = pd.date_range(a, b, freq="h")
     change = next(t for t in hours if t.utcoffset() != a.utcoffset())
-    return [(a, change), (change, b)]
+    skip = a.utcoffset() - b.utcoffset() if day in clock.skipped else pd.Timedelta(0)
+    return [(a, change), (change + skip, b)]
 
 
 def _spans_by_day(
@@ -158,6 +162,29 @@ def _clock_jumps(period: pd.DataFrame) -> set[pd.Timestamp]:
     order = period.sort_values("wall")
     jumped = (order["wall"].diff() > limit) & (order["ts"].diff().abs() <= limit)
     return set(order["wall"].shift()[jumped])
+
+
+def _skipped_hours(period: pd.DataFrame, clock: _Clock, true_times: bool) -> dict[pd.Timestamp, dt.date]:
+    """Readings after which the time zone repeated an hour and the pump did not.
+
+    Pumps don't follow daylight saving. When the clocks go back, a pump showing
+    01:58 next shows 02:03, and the time zone puts an hour between the two. True
+    time settles it where it is stored. Without it, the pump's own clock does.
+    """
+    limit = pd.Timedelta(minutes=GAP_MIN)
+    order = period.sort_values("wall")
+    out: dict[pd.Timestamp, dt.date] = {}
+    wall, true = order["wall"].tolist(), order["ts"].tolist()
+    for a, b, ta, tb in zip(wall, wall[1:], true, true[1:]):
+        if b - a <= limit:
+            continue
+        x, y = clock.local(a), clock.local(b)
+        if x.utcoffset() <= y.utcoffset() or y.tz_localize(None) - x.tz_localize(None) > limit:
+            continue
+        if true_times and tb - ta > limit:
+            continue  # the readings really were lost
+        out[a] = y.date()
+    return out
 
 
 def _recorded_days(df: pd.DataFrame, column: str, tz: str) -> tuple[str, str] | None:
@@ -213,7 +240,7 @@ def basal_steps(
 def _day_basal(basal: pd.DataFrame, clock: _Clock, day: dt.date, hold: pd.Timedelta) -> list[list[float | None]]:
     out: list[list[float | None]] = []
     for a, b in _pieces(clock, day):
-        if out:
+        if out and day not in clock.skipped:
             out.append([clock.until(a), None, None])
         out += basal_steps(basal, clock, a, b, hold)
     return out
@@ -425,9 +452,11 @@ def build_bundle(
         & al["alarm_name"].astype(str).str.replace("_", "").str.lower().str.contains("outofrange"), "_ts"]
     stops = none if ev.empty else _utc(ev.loc[
         (ev["event_type"] == "cgm_session") & ev["event_subtype"].astype(str).str.contains("stop"), "timestamp"])
+    skipped = _skipped_hours(period, clock, has_true_time(frames["cgm"]))
+    clock.skipped = set(skipped.values())
     jumps = _clock_jumps(period)
     gap_spans = [(a, b, dict(cause="clock_change" if a in jumps else _gap_cause(a, b, shutdowns, stops, signal)))
-                 for a, b in find_gaps(period["wall"], start, data_end)]
+                 for a, b in find_gaps(period["wall"], start, data_end) if a not in skipped]
     if end - data_end > pd.Timedelta(minutes=GAP_MIN):
         gap_spans.append((data_end, end, dict(cause="after_data")))
 
@@ -455,6 +484,23 @@ def build_bundle(
                            carb_ratio=_opt(r, "carb_ratio_g_per_u", digits=1),
                            isf=_opt(r, "isf_mgdl_per_u", digits=0))
             boluses.setdefault(day, []).append(row)
+
+    # Carbs count on the day they were entered, and a bolus on the day it was
+    # delivered. These are the grams that fall on different sides of midnight.
+    carbs_apart = {d.isoformat(): dict(earlier=0, later=0, undelivered=0) for d in day_list}
+    if not req.empty and "carbs_g" in req.columns:
+        given = {} if frames["bolus"].empty else {
+            (b["pump_serial"], int(b["bolus_id"])): clock.split(b["_ts"])[0]
+            for _, b in delivered.dropna(subset=["bolus_id", "insulin_units"]).iterrows()}
+        for _, r in req[pd.to_numeric(req["carbs_g"], errors="coerce") > 0].iterrows():
+            grams, entered = int(r["carbs_g"]), clock.split(r["timestamp"])[0]
+            on = None if pd.isna(r["bolus_id"]) else given.get((r["pump_serial"], int(r["bolus_id"])))
+            if on == entered:
+                continue
+            if entered in carbs_apart:
+                carbs_apart[entered]["undelivered" if on is None else "later"] += grams
+            if on in carbs_apart:
+                carbs_apart[on]["earlier"] += grams
 
     def suite(last: dt.date, length: int) -> Any:
         return compute_metric_suite(history, config=config, window=ReportWindow(end_date=last, days=length, tz=tz))
@@ -501,7 +547,8 @@ def build_bundle(
         has_bolus, has_carbs = known(key, bolus_days), known(key, carb_days)
         # Two pumps logging the same hours give two answers for basal.
         overlap = m["two_pump_minutes"] > settings.basal_max_hold_minutes
-        length = sum((b - a).total_seconds() / 60 for a, b in _pieces(clock, day))
+        length = (clock.midnight(day + dt.timedelta(days=1)) - clock.midnight(day)).total_seconds() / 60
+        in_records = sum((b - a).total_seconds() / 60 for a, b in _pieces(clock, day))
         drawn = sum(g["to"] - g["from"] for g in gap_day[key] if g["cause"] != "clock_change")
         by_purpose = {"meal": 0.0, "correction": 0.0, "automatic": 0.0, "unknown": 0.0}
         for x in day_bolus:
@@ -521,13 +568,16 @@ def build_bundle(
                     for minute, v, f in zip(rows["_minute"], rows["bg"], rows["late"])
                 ],
                 gaps=gap_day[key],
-                short_gaps=max(0, round(length * (1 - min(100.0, m["coverage_pct"]) / 100) - drawn)),
+                short_gaps=max(0, round(length * (1 - min(100.0, m["coverage_pct"]) / 100)
+                                         - (length - in_records) - drawn)),
+                skipped_hour=day in clock.skipped,
                 suspensions=susp_day[key],
                 boluses=day_bolus,
                 basal=[] if basal.empty or overlap else _day_basal(basal, clock, day, hold),
                 insulin=dict(basal=_num(m["basal_units"]) if m["insulin_complete"] else None,
                              **{k: _num(v) if has_bolus else None for k, v in by_purpose.items()}),
                 carbs=int(m["carbs_g"]) if has_carbs and pd.notna(m["carbs_g"]) else None,
+                carbs_apart=carbs_apart[key],
                 pumps=pumps.get(key, 0),
                 alarms=alarms.get(key, []),
                 changes=changes.get(key, []),
