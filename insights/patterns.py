@@ -21,8 +21,10 @@ from insights import episodes, stats
 from insights.config import HIGH, LOW, InsightsConfig
 from insights.facts import Fact, show
 from insights.tables import Frames
+from insights.verify import fill
 
 
+_SMALL = "Smaller than the size reported as a pattern, but consistent."
 # Stored labels that meal comparisons rest on and the owner hasn't confirmed.
 _MEAL_LABELS = ("suspension.suspend_reason",)
 
@@ -54,7 +56,8 @@ class Candidate:
     direction: str
     summary: str  # sentence with {{fact}} placeholders
     facts: list[Fact]
-    large_enough: bool
+    size: float  # effect as a multiple of the size needed to report it
+    holds: bool  # mean, median and both halves of the period agree on the direction
     p: float | None  # None for lows, which skip the chance test
     caveats: list[str]
     examples: list[Example] = field(default_factory=list)
@@ -79,6 +82,7 @@ class PatternResult:
     skipped: list[Skip]
     not_reported: list[Skip]  # judged, but below the bar
     checked: int  # patterns with enough data to judge
+    small: list[str] = field(default_factory=list)  # ids in not_reported that were consistent but small
 
 
 def find_patterns(
@@ -110,18 +114,22 @@ def find_patterns(
     adjusted = dict(
         zip((c.id for c in tested), stats.benjamini_hochberg([c.p for c in tested]))
     )
-    findings, not_reported = [], []
+    findings, not_reported, small_ids = [], [], []
     for c in candidates:
         q = adjusted.get(c.id)
-        if not c.large_enough or (q is not None and q > cfg.false_discovery_rate):
-            not_reported.append(Skip(c.id, c.kind, _topic(c.kind, c.block), c.below_bar))
+        if not c.holds or c.size < 1 or (q is not None and q > cfg.false_discovery_rate):
+            small = c.holds and cfg.small_size_share <= c.size < 1 and q is not None and q <= cfg.clear_p
+            reason = f"{_SMALL} {fill(c.summary, c.facts)}" if small else c.below_bar
+            not_reported.append(Skip(c.id, c.kind, _topic(c.kind, c.block), reason))
+            if small:
+                small_ids.append(c.id)
             continue
         clear = c.clear if q is None else q <= cfg.clear_p
         findings.append(Finding(c, "clear" if clear else "moderate", q))
     findings, not_reported = _merge_all_day_lows(ctx, findings, not_reported)
     # Lows first: they carry the most immediate risk.
     findings.sort(key=lambda f: (f.candidate.kind not in ("block_low", "any_low"), f.strength != "clear"))
-    return PatternResult(findings, skipped, not_reported, len(candidates))
+    return PatternResult(findings, skipped, not_reported, len(candidates), small_ids)
 
 
 class _Context:
@@ -228,7 +236,7 @@ def _check_block_high(ctx: _Context, block: str) -> Candidate | Skip:
         id, "block_high", f"More time above range {_when(block)} ({_hours(cfg, block)})", "higher",
         f"Glucose was above range for {{{{{block}_high_share}}}} of the {block} hours on a typical day, "
         "compared with {{rest_high_share}} for the rest of the day.",
-        facts, both["in"].median() >= cfg.min_high_share * 100 and higher,
+        facts, both["in"].median() / (cfg.min_high_share * 100), higher,
         stats.sign_flip_p(diff, blocks=ctx.day_blocks(diff.index), **ctx.p_args()),
         ["This describes when glucose ran high. It does not show why."],
         examples, block=block,
@@ -264,7 +272,7 @@ def _check_block_low(ctx: _Context, block: str) -> Candidate | Skip:
         id, "block_low", f"Repeated lows {_when(block)} ({_hours(cfg, block)})", "low",
         f"There was a low {_when(block)} on {{{{{block}_low_days}}}}, and the lowest reading was "
         f"{{{{{block}_lowest}}}}.",
-        facts, hit >= cfg.min_low_days and share >= cfg.min_low_day_share, None,
+        facts, min(hit / cfg.min_low_days, share / cfg.min_low_day_share), True, None,
         ["Lows are reported on few examples on purpose, so this may not continue.",
          "Pressure on a sensor during sleep can read falsely low."]
         if block == "overnight"
@@ -303,7 +311,7 @@ def _merge_all_day_lows(ctx: _Context, findings: list, not_reported: list) -> tu
         "any_low", "any_low", "Repeated lows across the day", "low",
         "There was a low on {{low_days}}, at various times of day, and the lowest reading was "
         "{{lowest}}.",
-        facts, True, None, [blocks[0].candidate.caveats[0]], examples,
+        facts, 1.0, True, None, [blocks[0].candidate.caveats[0]], examples,
     )
     kept = [f for f in findings if f not in blocks]
     detail = [
@@ -369,7 +377,7 @@ def _check_fasting_rise(ctx: _Context) -> Candidate | Skip:
         id, "fasting_rise", "Glucose rose before breakfast with no carbs entered", "higher",
         "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between "
         "the small hours and early morning, with a rise on {{nights_rising}}.",
-        facts, rise.median() >= cfg.min_fasting_rise and _holds_up(rise),
+        facts, rise.median() / cfg.min_fasting_rise, _holds_up(rise),
         stats.sign_flip_p(rise, blocks=ctx.day_blocks(rise.index), **ctx.p_args()),
         ["Food eaten without a carb entry would look the same.",
          "Insulin delivered overnight was not taken into account."],
@@ -498,8 +506,8 @@ def _compare_meals(
         for i in _typical(x)
     ]
     p = stats.within_day_p(m["value"], group, m["date"].map(str), **ctx.p_args())
-    return Candidate(id, kind, title, direction, summary, facts, gap >= minimum and holds, p, caveats,
-                     examples, block=block)
+    return Candidate(id, kind, title, direction, summary, facts, gap / minimum, holds, p,
+                     caveats, examples, block=block)
 
 
 # -- weekend ------------------------------------------------------------------
@@ -529,8 +537,8 @@ def _check_weekend(ctx: _Context) -> Candidate | Skip:
         "lower" if lower else "higher",
         "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} "
         "on weekdays.",
-        facts, abs(gap) >= cfg.min_weekend_difference
-        and gap * (x.mean() - y.mean()) > 0, stats.two_group_p(x, y, **ctx.p_args()),
+        facts, abs(gap) / cfg.min_weekend_difference, gap * (x.mean() - y.mean()) > 0,
+        stats.two_group_p(x, y, **ctx.p_args()),
         ["A few weeks hold few weekend days, so one unusual weekend counts for a lot."],
         [Example(*_span(d, 0, 24, cfg.tz), f"{x[d]:.0f}% in range") for d in _typical(x)],
     )

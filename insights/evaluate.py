@@ -31,12 +31,14 @@ SENTENCES = (_TESTS / "blind_sentences.json", _TESTS / "heldout_sentences.json")
 QUESTIONS = (_TESTS / "questions.json", _TESTS / "heldout_questions.json")
 
 
-def _find(args) -> list[str]:
+def _find(args) -> tuple[list[str], list[str]]:
+    """Ids reported, and ids only noted as small but consistent."""
     scenario, size, seed, cfg = args
     frames = tables.load(
         synthetic.patient(scenario, size, seed=seed, end_date=END), end_date=END, days=28, tz=cfg.tz
     )
-    return [f.candidate.id for f in patterns.find_patterns(frames, cfg, window="").findings]
+    result = patterns.find_patterns(frames, cfg, window="")
+    return [f.candidate.id for f in result.findings], result.small
 
 
 def score_detection(config: Any, *, seeds: int = 20, workers: int = 4) -> dict:
@@ -46,19 +48,22 @@ def score_detection(config: Any, *, seeds: int = 20, workers: int = 4) -> dict:
             for z in sizes for seed in range(seeds)]
     jobs += [(s, 0.0, seed, cfg) for s in synthetic.NULLS for seed in range(seeds)]
     with ProcessPoolExecutor(workers) as pool:
-        found = list(pool.map(_find, jobs, chunksize=8))
+        results = list(pool.map(_find, jobs, chunksize=8))
     planted, nulls = [], []
     for i in range(0, len(jobs), seeds):
         scenario, size, *_ = jobs[i]
-        ids = found[i:i + seeds]
+        ids = [found for found, _ in results[i:i + seeds]]
+        small = [noted for _, noted in results[i:i + seeds]]
         if scenario in synthetic.PLANTED:
             target = synthetic.PLANTED[scenario][0]
             others = Counter(x for run in ids for x in run if x != target)
             planted.append({"scenario": scenario, "size": size, "target": target, "runs": seeds,
-                            "found": sum(target in run for run in ids), "others": dict(others)})
+                            "found": sum(target in run for run in ids),
+                            "noted": sum(target in run for run in small), "others": dict(others)})
         else:
             nulls.append({"scenario": scenario, "runs": seeds,
                           "with_any_finding": sum(bool(run) for run in ids),
+                          "with_any_note": sum(bool(run) for run in small),
                           "findings": dict(Counter(x for run in ids for x in run))})
     return {"planted": planted, "nulls": nulls}
 
@@ -146,13 +151,15 @@ def score_questions(document: dict, path: Path, client: ModelClient | None = Non
 def to_markdown(result: dict) -> str:
     """Readable summary of ``run``."""
     out = ["# Insights evaluation", "", "Made-up patients only. 28 days each.", "",
-           "## Planted patterns", "", "| Pattern | Size | Found | Also reported |",
-           "| --- | --- | --- | --- |"]
+           "## Planted patterns", "", "| Pattern | Size | Reported | Noted as small | Also reported |",
+           "| --- | --- | --- | --- | --- |"]
     for r in result["detection"]["planted"]:
         others = ", ".join(f"{k} ({v})" for k, v in r["others"].items()) or "nothing"
-        out.append(f"| {r['scenario']} | {r['size']:g} | {r['found']} of {r['runs']} | {others} |")
-    out += ["", "## Nothing planted", "", "| Patient | Runs with any finding |", "| --- | --- |"]
-    out += [f"| {r['scenario']} | {r['with_any_finding']} of {r['runs']} |"
+        out.append(f"| {r['scenario']} | {r['size']:g} | {r['found']} of {r['runs']} | "
+                   f"{r['noted']} | {others} |")
+    out += ["", "## Nothing planted", "", "| Patient | Runs with any finding | Runs with a small one noted |",
+            "| --- | --- | --- |"]
+    out += [f"| {r['scenario']} | {r['with_any_finding']} of {r['runs']} | {r['with_any_note']} |"
             for r in result["detection"]["nulls"]]
     out += ["", "## Checker", "", "| Set | Sentences | Handled correctly |", "| --- | --- | --- |"]
     out += [f"| {name} | {k} | {v['correct']} of {v['total']} |"
