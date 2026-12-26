@@ -22,6 +22,7 @@ class MetricSettings:
     agp_min_days_per_bin: int = 5
     basal_max_hold_minutes: float = 15.0
     insulin_day_min_known_pct: float = 95.0
+    repeated_hour_commands: int = 18
     meal_merge_minutes: float = 30.0
     meal_window_minutes: float = 180.0
     meal_baseline_max_age_minutes: float = 15.0
