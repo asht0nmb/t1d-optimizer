@@ -14,7 +14,7 @@ Interpolating CGM onto a grid uses the next reading, which leaks the future into
 
 ## Definition
 
-- CGM: readings outside `valid_bg_min`..`valid_bg_max` (40..400) are dropped. The last valid reading in a step is kept. No interpolation.
+- CGM: the shared cleaning rule (record 0200, `core.cgm_quality.clean_cgm`) with `valid_bg_min`..`valid_bg_max` (40..400) as the sensor limits. Readings above 400 count as 400 and below 40 as 40, a zero whose status is high or low counts as 400 or 40, and bare zeros and do-not-show readings are dropped. Until 2026-12-26 this grid dropped everything outside 40..400 instead, which left out the highest readings, so results before that date lean low at the top of the range. The last valid reading in a step is kept. No interpolation.
 - Bolus units and carbs entered are summed per step. Zero-carb override boluses are also summed separately as `override_u`.
 - Basal: the commanded rate is held for up to `basal_hold_minutes` (60) after its last record, then unknown. Units per step are rate / 12. Net basal is the rate minus its trailing `basal_baseline_days` (7) median.
 - Suspect: the last `retired_pump_tail_days` (3) of each pump that is not the latest; days with more than `dense_basal_rows_per_day` (100) basal rows under 200 s apart; days with more than `dense_cgm_rows_per_day` (10) live CGM readings under 200 s apart.
