@@ -641,5 +641,6 @@ class TestDailyFeatures:
             "alarm_count",
             "suspension_minutes",
             "out_of_range_minutes",
+            "insulin_complete",
         }
         assert set(f.keys()) == expected_keys

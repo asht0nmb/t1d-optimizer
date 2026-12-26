@@ -20,7 +20,7 @@ The same score is computed for two groups whose answer is known from the log. Th
 
 ## Why
 
-The data foundation work found about 1,300 override boluses with no carbs entered and left their meaning to this workstream. Calling them all meals or all corrections would bias every carb-based number downstream. The glucose that follows is the only evidence in the data, and the two known groups calibrate it without labels from the owner. Correction-control boluses start at about the same glucose as overrides, so a rule that fires more often after high starts would show up in the control too. On stored data it does not.
+The data foundation work found many override boluses with no carbs entered and left their meaning to this workstream. Calling them all meals or all corrections would bias every carb-based number downstream. The glucose that follows is the only evidence in the data, and the two known groups calibrate it without labels from the owner. Correction-control boluses start at about the same glucose as overrides, so a rule that fires more often after high starts would show up in the control too. On stored data it does not.
 
 Rules that were rejected:
 
