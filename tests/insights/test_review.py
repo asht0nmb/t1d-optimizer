@@ -1,0 +1,229 @@
+"""The document, where data may go, and answers to questions."""
+
+import dataclasses
+import datetime as dt
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pandas as pd
+import pytest
+
+from core.storage import InMemoryStorage
+from insights import ask, synthetic
+from insights.config import InsightsConfig, ModelConfig
+from insights.models import ChatClient, ModelError, PrivacyError, require_allowed
+from insights.review import build_review, to_markdown
+
+END = dt.date(2026, 6, 28)
+
+
+class FakeModel:
+    def __init__(self, reply, on_device=True):
+        self.name, self.reply, self.on_device, self.seen = "fake", reply, on_device, []
+
+    def complete(self, system, user):
+        self.seen.append(user)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+@pytest.fixture(scope="module")
+def frames():
+    return synthetic.patient("fasting_rise", 40, seed=1, end_date=END)
+
+
+@pytest.fixture
+def review(default_config, frames):
+    def build(**kw):
+        args = {"config": default_config, "end_date": END, "origin": "synthetic", **kw}
+        return build_review(args.pop("source", frames), **args)
+    return build
+
+
+def test_document_is_json_and_every_reference_resolves(review):
+    doc = json.loads(json.dumps(review().to_dict(), allow_nan=False))
+    assert doc["findings"]
+    for f in doc["findings"]:
+        assert f["fact_ids"] and all(i in doc["facts"] for i in f["fact_ids"])
+        for e in f["examples"]:
+            assert dt.datetime.fromisoformat(e["start"]).tzinfo is not None
+    assert {i["finding_id"] for i in doc["narrative"]["items"]} == {f["id"] for f in doc["findings"]}
+    assert "{{" not in json.dumps(doc["narrative"])
+    assert "Profile in effect from 00:00" in doc["findings"][0]["settings_in_effect"]
+    assert synthetic.SERIAL not in json.dumps(doc)
+    assert "Made-up data" in to_markdown(doc)
+
+
+def test_storage_and_dict_give_the_same_document(review, frames):
+    storage = InMemoryStorage()
+    for name in ("cgm", "requests", "bolus", "basal", "pump_settings"):
+        df = frames[name]
+        if name in ("requests", "basal") and "seqnum" not in df:
+            df = df.assign(seqnum=range(len(df)))
+        if name == "pump_settings":
+            df = df.assign(profile_id=1)
+        storage.upsert_table(name, df)
+    assert review(source=storage).to_dict() == review().to_dict()
+
+
+def test_sparse_period_reports_no_patterns(review, frames):
+    thin = {**frames, "cgm": frames["cgm"].iloc[::3]}
+    doc = review(source=thin).to_dict()
+    assert not doc["data_quality"]["usable"] and doc["findings"] == []
+    assert "not enough data" in to_markdown(doc)
+
+
+def test_empty_source(review):
+    doc = review(source={"cgm": pd.DataFrame()}).to_dict()
+    assert doc["narrative"]["overview"] == "There are no CGM readings in this period."
+
+
+def test_settings_captured_after_the_period_are_not_used(review, frames):
+    later = frames["pump_settings"].assign(captured_at=pd.Timestamp("2026-07-10", tz="UTC"))
+    assert review(source={**frames, "pump_settings": later}).to_dict()["settings"] is None
+
+
+@pytest.mark.parametrize("reply", ["Raise your basal.", "", ModelError("down")])
+def test_a_bad_model_changes_no_finding_and_no_text(review, reply):
+    plain, doc = review().to_dict(), review(client=FakeModel(reply)).to_dict()
+    assert doc["findings"] == plain["findings"] and doc["facts"] == plain["facts"]
+    assert [i["text"] for i in doc["narrative"]["items"]] == [
+        i["text"] for i in plain["narrative"]["items"]]
+    assert doc["narrative"]["withheld_count"] == len(doc["findings"]) + 1
+
+
+def test_model_never_receives_values_dates_or_serials(review):
+    model = FakeModel("no")
+    doc = review(client=model).to_dict()
+    sent = " ".join(model.seen)
+    assert "2026" not in sent and synthetic.SERIAL not in sent
+    for f in doc["facts"].values():
+        if f["id"].startswith("fasting_rise"):
+            assert f["display"] not in sent
+
+
+# -- where data may go ---------------------------------------------------------
+
+
+def test_personal_data_is_refused_before_any_call(review):
+    model = FakeModel("x", on_device=False)
+    with pytest.raises(PrivacyError):
+        review(origin="personal", client=model)
+    assert model.seen == []
+
+
+@pytest.mark.parametrize("url, name, on_device", [
+    ("http://127.0.0.1:8080/v1", "m", True),
+    ("http://localhost:11434/v1", "m", True),
+    ("http://[::1]:8080/v1", "m", True),
+    ("http://localhost:11434/v1", "big-model:120b-cloud", False),
+    ("https://api.example.com/v1", "m", False),
+    ("https://localhost.example.com/v1", "m", False),
+    ("https://127.0.0.1@example.com/v1", "m", False),
+])
+def test_what_counts_as_this_machine(url, name, on_device):
+    client = ChatClient(ModelConfig(base_url=url, name=name))
+    assert client.on_device is on_device
+    require_allowed(client, origin="synthetic", cfg=ModelConfig())
+    if not on_device:
+        with pytest.raises(PrivacyError):
+            require_allowed(client, origin="personal", cfg=ModelConfig())
+        require_allowed(client, origin="personal",
+                        cfg=ModelConfig(allow_personal_data_off_device=True))
+
+
+def test_plain_http_to_another_machine_is_refused():
+    with pytest.raises(ValueError, match="https"):
+        ChatClient(ModelConfig(base_url="http://192.168.1.5/v1", name="m"))
+
+
+def test_quoted_false_in_config_is_rejected(default_config):
+    raw = {**default_config.raw, "insights": {
+        **default_config.raw["insights"], "model": {"allow_personal_data_off_device": "false"}}}
+    with pytest.raises(ValueError, match="true or false"):
+        InsightsConfig.from_app(dataclasses.replace(default_config, raw=raw))
+
+
+@pytest.fixture
+def server():
+    class Handler(BaseHTTPRequestHandler):
+        mode, hits = "ok", []
+
+        def do_POST(self):
+            Handler.hits.append(self.path)
+            self.rfile.read(int(self.headers["Content-Length"]))
+            if Handler.mode == "redirect":
+                self.send_response(307)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                return
+            body = json.dumps({"choices": [{"message": {"content": "hi"}}]}).encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield Handler, f"http://127.0.0.1:{httpd.server_port}/v1"
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_local_calls_skip_the_proxy_and_redirects_are_not_followed(server, monkeypatch):
+    handler, url = server
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")  # nothing listens here
+    client = ChatClient(ModelConfig(base_url=url, name="m", timeout_seconds=5))
+    assert client.complete("s", "u") == "hi"
+    handler.mode = "redirect"
+    with pytest.raises(ModelError):
+        client.complete("s", "u")
+    assert "/elsewhere" not in handler.hits
+
+
+# -- questions -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("question, expected, declined", [
+    ("Why do I wake up high?", "fasting_rise", False),
+    ("What is my carb ratio?", "settings", False),
+    ("Should I raise my overnight basal?", None, True),
+    ("Did it rain?", None, False),
+])
+def test_ask_without_a_model(review, question, expected, declined):
+    answer = ask.ask(review().to_dict(), question)
+    assert answer.declined is declined
+    if expected:
+        assert expected in answer.entry_ids
+    if declined:
+        assert answer.text.startswith(ask.DECLINE)
+
+
+def test_ask_ignores_ids_a_model_invents(review):
+    doc = review().to_dict()
+    answer = ask.ask(doc, "anything", client=FakeModel("fasting_rise, raise_basal"))
+    assert answer.entry_ids == ("fasting_rise",)
+    text = {i["finding_id"]: i["text"] for i in doc["narrative"]["items"]}
+    assert answer.text == text["fasting_rise"]
+
+
+def test_ask_falls_back_when_the_reply_is_unusable(review):
+    answer = ask.ask(review().to_dict(), "Why do I wake up high?", client=FakeModel("Take 5 units!"))
+    assert answer.picked_by == "keywords" and "units" not in answer.text
+
+
+def test_model_can_flag_a_dosing_question_the_patterns_miss(review):
+    answer = ask.ask(review().to_dict(), "hmm more at night?", client=FakeModel("none dosing"))
+    assert answer.declined
+
+
+def test_ask_applies_the_privacy_rule(review, frames):
+    doc = {**review().to_dict(), "origin": "personal"}
+    model = FakeModel("none", on_device=False)
+    with pytest.raises(PrivacyError):
+        ask.ask(doc, "q", client=model)
+    assert model.seen == []

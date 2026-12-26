@@ -70,6 +70,22 @@ def main():
     review_parser.add_argument("--port", type=int, default=3000, help="Port for the dashboard (default 3000)")
     review_parser.add_argument("--write-demo", action="store_true", help="Rebuild the committed synthetic review file")
 
+    insights_parser = sub.add_parser(
+        "insights", help="Recurring patterns over a period, each traced to its numbers"
+    )
+    insights_parser.add_argument("--end-date", required=True, help="Last day to include (YYYY-MM-DD)")
+    insights_parser.add_argument("--days", type=int, default=28, help="Days to include (default 28)")
+    insights_parser.add_argument("--synthetic", metavar="SCENARIO", help="Use a made-up patient instead of stored data")
+    insights_parser.add_argument("--ask", metavar="QUESTION", help="Answer a question from the review")
+    insights_parser.add_argument("--json", action="store_true", help="Print the document as JSON")
+    insights_parser.add_argument("--no-model", action="store_true", help="Ignore insights.model in the config")
+
+    eval_parser = sub.add_parser(
+        "insights-eval", help="Score the insights layer on made-up patients"
+    )
+    eval_parser.add_argument("--seeds", type=int, default=20, help="Patients per scenario (default 20)")
+    eval_parser.add_argument("--json", action="store_true", help="Print full results as JSON")
+
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -103,6 +119,10 @@ def main():
     elif args.command == "doctor":
         from scripts.doctor import doctor
         doctor()
+
+    elif args.command in ("insights", "insights-eval"):
+        from insights import cli
+        sys.exit(cli.review(args) if args.command == "insights" else cli.evaluate(args))
 
     elif args.command == "dashboard":
         import subprocess
