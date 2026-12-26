@@ -10,8 +10,8 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
-import urllib.error
 import urllib.request
+from http.client import HTTPException
 from typing import Protocol
 from urllib.parse import urlsplit
 
@@ -54,8 +54,8 @@ class ChatClient:
             raise ValueError("insights.model.name: required when base_url is set")
         self.name = cfg.name
         # Ollama serves some models from its cloud through the local port and
-        # marks them with a "cloud" tag.
-        self.on_device = _is_loopback(parts.hostname) and not cfg.name.lower().endswith("cloud")
+        # marks them with "cloud" in the name.
+        self.on_device = _is_loopback(parts.hostname) and "cloud" not in cfg.name.lower()
         if parts.scheme == "http" and not _is_loopback(parts.hostname):
             raise ValueError("insights.model.base_url: use https for another machine")
         self._url = cfg.base_url.rstrip("/") + "/chat/completions"
@@ -84,7 +84,7 @@ class ChatClient:
             with self._open(request, timeout=self._timeout) as response:
                 reply = json.load(response)
             return str(reply["choices"][0]["message"]["content"] or "")
-        except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError) as exc:
             # The type only: a server's error text can echo the prompt.
             raise ModelError(f"model call failed ({type(exc).__name__})") from None
 

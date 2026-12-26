@@ -33,7 +33,7 @@ _ROWS: list[tuple] = [
     (14, "pump date changed", "pump_clock_changes"),
     (16, "glucose entered", "bg_readings"),
     (20, "bolus completed", "bolus"),
-    (21, "extended bolus part completed", "bolus", "is_extended_part is true."),
+    (21, "extended bolus part completed", "bolus", "Added to the first part; extended_units holds this one."),
     (22, "screen turned on", None, "No class. One per screen wake; useful only as a sign of interaction."),
     (23, "screen turned off", None, "No class."),
     (26, "alert cleared", "alarms"),

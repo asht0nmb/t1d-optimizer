@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from ingestion import storage
+from ingestion.pipeline_version import PIPELINE_VERSION
 
 PST = timezone(timedelta(hours=-8))
 
@@ -187,3 +188,32 @@ class TestPipelineVersionSidecar:
         """String value in 'version' field → returns None (don't crash)."""
         (tmp_path / ".pipeline_version.json").write_text('{"version": "two"}')
         assert storage.read_pipeline_version() is None
+
+
+def _touch(folder, name, when, version=None):
+    import os
+
+    folder.mkdir(exist_ok=True)
+    path = folder / name
+    pd.DataFrame({"a": [1]}).to_parquet(path)
+    os.utime(path, (when, when))
+    if version is not None:
+        (folder / ".pipeline_version.json").write_text(f'{{"version": {version}}}')
+
+
+@pytest.mark.parametrize(
+    "version, upgraded_at, expected",
+    [
+        (4, 200, "upgraded"),                  # relabelled after the last change
+        (4, 50, "processed"),                  # processed changed since
+        (4, None, "processed"),                # never upgraded
+        (PIPELINE_VERSION, 200, "processed"),  # already current
+    ],
+)
+def test_reading_dir(tmp_path, monkeypatch, version, upgraded_at, expected):
+    monkeypatch.setattr(storage, "PROCESSED_DIR", tmp_path / "processed")
+    monkeypatch.setattr(storage, "UPGRADED_DIR", tmp_path / "upgraded")
+    _touch(tmp_path / "processed", "cgm.parquet", 100, version)
+    if upgraded_at:
+        _touch(tmp_path / "upgraded", "cgm.parquet", upgraded_at)
+    assert storage.reading_dir().name == expected

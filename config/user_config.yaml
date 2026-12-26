@@ -11,6 +11,10 @@ ingestion:
 # least two five-minute readings are missing.
 cgm_gaps:
   min_minutes: 15
+  # A gap at least this long, with under this share of the basal rows a running
+  # pump writes, means the pump was not in use.
+  idle_min_hours: 24
+  idle_basal_share: 0.5
 
 # Cartridge, tubing and cannula steps this close together are one site change.
 site_changes:
@@ -201,10 +205,15 @@ insights:
     evening: [17, 24]
   min_block_coverage: 0.7          # share of expected readings for a day's block to count
   min_days: 10                     # valid days (or nights) needed before a pattern is judged
+  min_active_share: 0.7            # share of expected CGM readings needed to look for patterns
+  clear_p: 0.01                    # adjusted p at or below this is labelled "clear"
+  clear_low_day_share: 0.5         # lows on this share of days are labelled "clear"
+  max_insulin_off_minutes: 30      # a meal with insulin off this long is left out
+  day_block: 3                     # days that may resemble each other; shuffled together
   min_group: 6                     # meals or days needed in the smaller group of a comparison
   min_high_share: 0.35             # block_high: median share of the block above bg_targets.high
   min_low_days: 3                  # block_low: fewest days with a low episode
-  min_low_day_share: 0.15          # block_low: fewest as a share of valid days
+  min_low_day_share: 0.1           # block_low: fewest as a share of valid days
   min_fasting_rise: 15             # mg/dL
   min_recovery_difference: 30      # minutes
   min_rise_difference: 25          # mg/dL

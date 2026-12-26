@@ -127,19 +127,20 @@ def run(args: argparse.Namespace) -> int:
 
     from apps.local.data import load_view_frames
     from core.storage.parquet import ParquetStorage
+    from ingestion.storage import PROCESSED_DIR
 
-    storage = ParquetStorage(ROOT / "data" / "processed")
+    storage = ParquetStorage(ROOT / PROCESSED_DIR)
     frames = load_view_frames(storage, view="enriched")
     saved = storage.get_pipeline_version()
     if frames["cgm"].empty:
-        print("No pump data found in data/processed/. Try the demo: uv run python main.py review --demo", file=sys.stderr)
+        print(f"No pump data found in {PROCESSED_DIR}. Try the demo: uv run python main.py review --demo", file=sys.stderr)
         return 1
     end = dt.date.fromisoformat(args.end) if args.end else None
     bundle = export(frames, origin="personal", end_date=end, days=args.days)
     bundle["data_version"] = dict(saved=saved, current=PIPELINE_VERSION)
     write(bundle, PERSONAL_FILE)
     if saved != PIPELINE_VERSION:
-        print(f"Note: data/processed was saved in format {saved or 'unknown'} and the current format is "
+        print(f"Note: {PROCESSED_DIR} was saved in format {saved or 'unknown'} and the current format is "
               f"{PIPELINE_VERSION}. Some labels are the old ones, and newer fields such as carb ratio are blank.")
     print(f"Wrote {PERSONAL_FILE.relative_to(ROOT)}")
     if args.open:
