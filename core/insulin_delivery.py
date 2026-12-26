@@ -16,23 +16,36 @@ __all__ = [
     "SEGMENT_COLUMNS",
     "basal_segments",
     "basal_summary",
+    "has_true_times",
     "suspension_intervals",
 ]
 
 SEGMENT_COLUMNS = ["start", "end", "state", "rate_u_per_hr", "units"]
 
 
-def _instants(df: pd.DataFrame, preferred: str, fallback: str) -> pd.Series:
-    """True instants if every row has one, otherwise the labelled wall clock."""
-    if preferred in df.columns and df[preferred].notna().all():
-        return pd.to_datetime(df[preferred], utc=True)
-    return pd.to_datetime(df[fallback], utc=True)
+def has_true_times(basal: pd.DataFrame | None, suspension: pd.DataFrame | None) -> bool:
+    """True when every command, suspend and logged resume has its true instant.
+
+    Mixing true instants with wall clock times would put a suspension over the
+    wrong commands, so it is all or nothing.
+    """
+    if basal is not None and not basal.empty:
+        if "timestamp_utc" not in basal.columns or basal["timestamp_utc"].isna().any():
+            return False
+    if suspension is not None and not suspension.empty:
+        for name in ("suspend_timestamp", "resume_timestamp"):
+            if f"{name}_utc" not in suspension.columns:
+                return False
+            if (suspension[name].notna() & suspension[f"{name}_utc"].isna()).any():
+                return False
+    return True
 
 
 def suspension_intervals(
     suspension: pd.DataFrame | None,
     open_end: pd.Timestamp,
     delivering_at: pd.Series | None = None,
+    use_utc: bool | None = None,
 ) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
     """Merged, sorted intervals during which the pump delivered nothing.
 
@@ -48,10 +61,8 @@ def suspension_intervals(
         df = df[df["pairing_status"] != "resume_only"]
     if df.empty:
         return []
-    use_utc = (
-        {"suspend_timestamp_utc", "resume_timestamp_utc"} <= set(df.columns)
-        and df["suspend_timestamp_utc"].notna().all()
-    )
+    if use_utc is None:
+        use_utc = has_true_times(None, df)
     suffix = "_utc" if use_utc else ""
     starts = pd.to_datetime(df[f"suspend_timestamp{suffix}"], utc=True)
     ends = pd.to_datetime(df[f"resume_timestamp{suffix}"], utc=True)
@@ -101,8 +112,10 @@ def basal_segments(
 
     running: list[tuple[pd.Timestamp, pd.Timestamp, float, bool]] = []
     delivering_at = None
+    use_utc = has_true_times(basal, suspension)
     if basal is not None and not basal.empty:
-        df = basal.assign(_at=_instants(basal, "timestamp_utc", "timestamp"))
+        at = basal["timestamp_utc" if use_utc else "timestamp"]
+        df = basal.assign(_at=pd.to_datetime(at, utc=True))
         order = ["_at"] + (["seqnum"] if "seqnum" in df.columns else [])
         df = df.sort_values(order, kind="stable").drop_duplicates("_at", keep="last")
         hold = pd.Timedelta(minutes=max_hold_minutes)
@@ -110,7 +123,7 @@ def basal_segments(
         rates = df["commanded_rate"].astype(float)
         delivering_at = df.loc[rates > 0, "_at"]
         stopped = (
-            (rates == 0) & (df["rate_source"] == "suspended")
+            (rates == 0) & (df["rate_source"] == "suspended").fillna(False).astype(bool)
             if "rate_source" in df.columns
             else rates != rates
         )
@@ -124,7 +137,7 @@ def basal_segments(
 
     stops = [
         (max(a, start), min(b, end))
-        for a, b in suspension_intervals(suspension, end, delivering_at)
+        for a, b in suspension_intervals(suspension, end, delivering_at, use_utc)
         if min(b, end) > max(a, start)
     ]
 

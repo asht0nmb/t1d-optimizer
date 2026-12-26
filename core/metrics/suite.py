@@ -150,10 +150,12 @@ def compute_metric_suite(
     if not meals.empty:
         meals = meals[(meals["meal_start"] >= since) & (meals["meal_start"] < until)]
         meals = meals.reset_index(drop=True)
-    _insulin(out, insulin, frames)
+    _insulin(out, insulin, _has_doses(frames.get("bolus"), since, until))
     _meals(out, meals, insulin, frames, settings)
 
-    pumps = _pumps_per_day(raw, tz)
+    pump_days = _two_pump_days(raw, tz) | set(
+        insulin.loc[insulin["two_pump_minutes"] > settings.basal_max_hold_minutes, "date"]
+    )
     quality = {
         "readings": len(clean),
         "expected_readings": expected,
@@ -161,7 +163,7 @@ def compute_metric_suite(
         "days_covered": days_covered,
         "meets_sufficiency": sufficient,
         **dataclasses.asdict(counts),
-        "days_with_two_pumps": pumps,
+        "days_with_two_pumps": len(pump_days),
         "insulin_days_complete": int(insulin["complete"].sum()),
     }
     return MetricSuite(
@@ -176,11 +178,19 @@ def compute_metric_suite(
     )
 
 
-def _pumps_per_day(raw: pd.DataFrame | None, tz: str) -> int:
-    if raw is None or raw.empty or "pump_serial" not in raw.columns:
-        return 0
+def _has_doses(bolus: pd.DataFrame | None, since: pd.Timestamp, until: pd.Timestamp) -> bool:
+    if bolus is None or not {"timestamp", "insulin_units"} <= set(bolus.columns):
+        return False
+    at = pd.to_datetime(bolus["timestamp"], utc=True)
+    return bool(((at >= since) & (at < until) & bolus["insulin_units"].notna()).any())
+
+
+def _two_pump_days(raw: pd.DataFrame | None, tz: str) -> set[dt.date]:
+    if raw is None or raw.empty or not {"timestamp", "pump_serial"} <= set(raw.columns):
+        return set()
     day = pd.to_datetime(raw["timestamp"], utc=True).dt.tz_convert(tz).dt.date
-    return int((raw.groupby(day.to_numpy())["pump_serial"].nunique() > 1).sum())
+    pumps = raw.groupby(day.to_numpy())["pump_serial"].nunique()
+    return set(pumps.index[pumps > 1])
 
 
 def _glucose(out: _Values, bg, sufficient: bool, days_covered: int, coverage: float) -> None:
@@ -248,24 +258,25 @@ def _episodes(out: _Values, episodes: pd.DataFrame, observed: int) -> None:
         out.put(key, rate, observed, "Needs at least 24 hours of CGM data.")
 
 
-def _insulin(out: _Values, insulin: pd.DataFrame, frames: dict) -> None:
+def _insulin(out: _Values, insulin: pd.DataFrame, has_bolus: bool) -> None:
     done = insulin[insulin["complete"]]
     n = len(done)
-    has_bolus = _present(frames, "bolus")
     basal, bolus = done["basal_units"].sum(), done["bolus_units"].sum()
-    why = "No day has a complete basal record."
+    why = "No day has a complete insulin record."
     if not has_bolus:
-        why = "No bolus records."
+        why = "No bolus records in this period."
     ok = n > 0 and has_bolus
     out.put("total_daily_insulin", (basal + bolus) / n if ok else None, n, why)
     share = 100 * basal / (basal + bolus) if ok and basal + bolus > 0 else None
     out.put("basal_share", share, n, why if not ok else "No insulin was delivered.")
     out.put("bolus_per_day", bolus / n if ok else None, n, why)
-    labelled = ok and _present(frames, "requests") and bolus > 0
-    out.put("auto_bolus_share", 100 * done["auto_bolus_units"].sum() / bolus if labelled else None,
-            n, why if not ok else "No bolus requests to tell automatic from manual.")
+    known = done[done["auto_bolus_units"].notna()]
+    doses = known["bolus_units"].sum()
+    out.put("auto_bolus_share",
+            100 * known["auto_bolus_units"].sum() / doses if ok and doses > 0 else None,
+            len(known), why if not ok else "No bolus requests to tell automatic from manual.")
     out.put("zero_basal_minutes", done["zero_basal_minutes"].mean() if n else None, n,
-            "No day has a complete basal record.")
+            "No day has a complete insulin record.")
 
 
 def _meals(
@@ -273,7 +284,7 @@ def _meals(
 ) -> None:
     done = insulin[insulin["complete"]]
     n = len(done)
-    ok = n > 0 and _present(frames, "requests")
+    ok = n > 0 and _present(frames, "requests") and done["carbs_g"].notna().all()
     why = "No bolus requests." if n else "No day has a complete pump record."
     out.put("carbs_per_day", done["carbs_g"].mean() if ok else None, n, why)
     on_done = 0
