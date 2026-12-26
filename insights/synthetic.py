@@ -26,7 +26,7 @@ PLANTED: dict[str, tuple[str, tuple[float, ...]]] = {
     "late_bolus": ("late_bolus", (25, 40, 60)),                 # extra mg/dL at the peak
     "weekend_highs": ("weekend", (20, 35, 50)),                 # mg/dL added all weekend
 }
-NULLS = ("steady", "noisy", "noisy_spaced", "noisy_high")
+NULLS = ("steady", "noisy", "noisy_spaced", "noisy_high", "streaky")
 
 
 def patient(
@@ -47,10 +47,16 @@ def patient(
 
     # "noisy_high" is above range about half the time at every hour, so size
     # thresholds pass everywhere and only the chance test can hold a finding back.
-    flat = scenario == "noisy_high"
+    flat = scenario in ("noisy_high", "streaky")
     noise_sd, day_sd = (14, 22) if noisy else (7, 8)
     bg = np.full(len(time), 180.0 if flat else 140.0 if noisy else 125.0)
     bg += _ar1(rng, len(time), noise_sd)
+    if scenario == "streaky":
+        # Each part of the day runs high or low for days at a time, by chance.
+        day = np.arange(len(time)) // 288
+        for hours in ((0, 6), (6, 11), (11, 17), (17, 24)):
+            inside = (minute >= hours[0] * 60) & (minute < hours[1] * 60)
+            bg += _ar1(rng, days + 1, 45, keep=0.5)[day] * inside
     meals = []
     for d in pd.unique(dates):
         today = dates == d

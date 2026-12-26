@@ -69,12 +69,12 @@ _DIAGNOSIS = re.compile(
 # Words that carry no claim of their own.
 _NEUTRAL = frozenset("""
 a an the this that these those there it its they them their which when where while whereas and or but
-of in on at by to from for with within between during across over after before until into through as
-than then versus vs against compared comparison both each other others rest remaining remainder
+of in on at by from for with between across over after as
+than then versus vs against compared comparison other others rest remaining remainder
 was were is are had has have been being did
 glucose level levels value values reading readings figure figures share amount time times period
-range typical typically usual usually median recorded measured logged entered showed shown seen
-observed found came stood reached reaching took taken day days hour hours occasion occasions
+range typical typically usual usually recorded measured logged entered showed shown seen
+observed found took day days hour hours occasion occasions
 no without any same again back get getting got return returned returning come came
 following followed follow among occurred occurring appeared recurred start starting started given entry entries
 """.split())

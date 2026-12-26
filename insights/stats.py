@@ -17,18 +17,26 @@ _EXACT_MAX_N = 12
 _EXACT_MAX_SPLITS = 5000
 
 
-def sign_flip_p(diffs, *, permutations: int, seed: int = 0) -> float:
-    """Two-sided p for paired differences having mean zero."""
+def sign_flip_p(diffs, *, permutations: int, blocks=None, seed: int = 0) -> float:
+    """Two-sided p for paired differences having mean zero.
+
+    ``blocks`` labels differences that may resemble each other, such as
+    neighbouring days. Each block flips as one, so a run of similar days counts
+    as one piece of evidence and not several.
+    """
     d = np.asarray(diffs, dtype=float)
     if d.size == 0:
         return 1.0
-    observed = abs(d.mean())
+    if blocks is not None:
+        _, index = np.unique(np.asarray(blocks), return_inverse=True)
+        d = np.bincount(index, weights=d)
+    observed = abs(d.sum())
     if d.size <= _EXACT_MAX_N:
         bits = (np.arange(2**d.size)[:, None] >> np.arange(d.size)) & 1
-        return float(np.mean(np.abs((1 - 2 * bits) @ d) / d.size >= observed - _TIE))
+        return float(np.mean(np.abs((1 - 2 * bits) @ d) >= observed - _TIE))
     rng = np.random.default_rng(seed)
     signs = rng.integers(0, 2, size=(permutations, d.size)) * 2 - 1
-    hits = int(np.sum(np.abs(signs @ d) / d.size >= observed - _TIE))
+    hits = int(np.sum(np.abs(signs @ d) >= observed - _TIE))
     return (hits + 1) / (permutations + 1)
 
 

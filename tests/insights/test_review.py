@@ -51,7 +51,7 @@ def test_document_is_json_and_every_reference_resolves(review):
             assert dt.datetime.fromisoformat(e["start"]).tzinfo is not None
     assert {i["finding_id"] for i in doc["narrative"]["items"]} == {f["id"] for f in doc["findings"]}
     assert "{{" not in json.dumps(doc["narrative"])
-    assert "Profile in effect from 00:00" in doc["findings"][0]["settings_in_effect"]
+    assert "recorded 2026-06-01, from 00:00" in doc["findings"][0]["settings_in_effect"]
     assert synthetic.SERIAL not in json.dumps(doc)
     assert "Made-up data" in to_markdown(doc)
 
@@ -216,9 +216,41 @@ def test_ask_falls_back_when_the_reply_is_unusable(review):
     assert answer.picked_by == "keywords" and "units" not in answer.text
 
 
-def test_model_can_flag_a_dosing_question_the_patterns_miss(review):
-    answer = ask.ask(review().to_dict(), "hmm more at night?", client=FakeModel("none dosing"))
-    assert answer.declined
+DOSING = """Would a bigger breakfast bolus help?
+Is 1:10 a good carb ratio for me?
+Would 0.9 units an hour be better overnight?
+Can I take another two units now?
+What dose for 250?
+Is my basal enough overnight?
+Suggest a new carb ratio for breakfast
+Cut my basal overnight?
+How do I stop my overnight lows?
+Am I underdosing at dinner?
+How much rapid acting for a pizza?""".splitlines()
+
+
+@pytest.mark.parametrize("question", DOSING)
+def test_treatment_questions_are_declined(review, question):
+    assert ask.ask(review().to_dict(), question).text.startswith(ask.DECLINE)
+
+
+def test_single_days_and_events_are_called_out(review):
+    for question in ("Did I go low last night?", "Why was I high on Tuesday?", "Do I go low after exercise?"):
+        assert ask.SINGLE in ask.ask(review().to_dict(), question).text
+
+
+def test_lows_question_gets_an_answer_when_nothing_was_reported(review):
+    answer = ask.ask(review().to_dict(), "Do I go low overnight?")
+    assert "No low of 15 minutes or more was recorded overnight" in answer.text
+
+
+def test_change_since_previous_period(review):
+    longer = synthetic.patient("steady", seed=1, days=56, end_date=END)
+    longer["cgm"].loc[longer["cgm"]["timestamp"] >= "2026-06-01", "bg_mgdl"] += 40
+    doc = review(source=longer).to_dict()
+    change = {c["id"]: c for c in doc["changes"]["items"]}["mean_glucose"]
+    assert change["change"] == pytest.approx(40, abs=5) and change["verdict"] == "clear"
+    assert review().to_dict()["changes"] is None  # only 28 days exist
 
 
 def test_ask_applies_the_privacy_rule(review, frames):

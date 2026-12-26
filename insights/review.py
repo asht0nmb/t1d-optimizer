@@ -73,6 +73,12 @@ def build_review(
         frames.raw, config=config, window=ReportWindow(end_date, days, cfg.tz)
     )
     facts = context.metric_facts(suite, window)
+    previous_end = start - dt.timedelta(days=1)
+    previous = compute_metric_suite(
+        tables.load(source, end_date=previous_end, days=days, tz=cfg.tz,
+                    metric_settings=metric_settings).raw,
+        config=config, window=ReportWindow(previous_end, days, cfg.tz),
+    )
     data_quality = context.quality(frames, suite, days, cfg)
     active = context.settings(frames)
     result = (
@@ -80,7 +86,7 @@ def build_review(
             frames, cfg, window=window, metric_settings=metric_settings
         )
         if data_quality["usable"]
-        else patterns.PatternResult([], [], 0)
+        else patterns.PatternResult([], [], [], 0)
     )
 
     by_id: dict[str, Fact] = {f.id: f for f in facts}
@@ -116,11 +122,13 @@ def build_review(
         "period": {"start": start.isoformat(), "end": end_date.isoformat(), "days": days, "tz": cfg.tz},
         "data_quality": data_quality,
         "settings": active,
+        "changes": context.changes(previous, suite, cfg, metric_settings),
         "facts": {k: {**v.to_dict(), "id": k} for k, v in by_id.items()},
         "findings": findings,
         "patterns_checked": result.checked,
         "not_enough_data": [
             *(asdict(s) for s in result.skipped), *context.missing_metrics(suite)],
+        "checked_not_reported": [asdict(s) for s in result.not_reported],
         "narrative": {
             "author": client.name if client else "template",
             "overview": overview.text,
@@ -156,6 +164,10 @@ def to_markdown(document: dict) -> str:
         out += ["", "There is not enough data in this period to look for patterns."]
     elif not d["findings"]:
         out += ["", "No recurring pattern stood out."]
+    if d["changes"]:
+        out += ["", f"## Since the previous {d['changes']['days']} days", ""]
+        out += [f"- {c['text']}" for c in d["changes"]["items"]]
+        out += [f"- Keep in mind: {c}" for c in d["changes"]["cautions"]]
     text = {i["finding_id"]: i["text"] for i in d["narrative"]["items"]}
     for f in d["findings"]:
         out += ["", f"## {f['title']} ({f['strength']})", "", text[f["id"]], ""]
@@ -167,5 +179,8 @@ def to_markdown(document: dict) -> str:
         out += [f"- Keep in mind: {c}" for c in f["caveats"]]
     if d["not_enough_data"]:
         out += ["", "## Could not be judged", ""]
-        out += [f"- {s['id']}: {s['reason']}" for s in d["not_enough_data"]]
+        out += [f"- {s['title']}: {s['reason']}" for s in d["not_enough_data"]]
+    if d["checked_not_reported"]:
+        out += ["", "## Checked and not reported", ""]
+        out += [f"- {s['title']}: {s['reason']}" for s in d["checked_not_reported"]]
     return "\n".join([*out, "", d["boundary"], ""])
