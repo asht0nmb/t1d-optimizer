@@ -48,6 +48,12 @@ A second agent and the metrics thread each reviewed the pages. The metrics threa
 - Suspended insulin has its own pattern, separate from missing readings.
 - `npm run start` and `npm run dev` now answer only on this computer.
 
+## The earlier hosted pages
+
+Day, compare, trends, AGP, heatmap and search read glucose straight from the database, so a stored zero counted as a low. They now follow the cleaning rule in records 0001 and 0200, from one file, `apps/web/lib/cgm-clean.ts`. The day page counts a basal rate for at most 15 minutes, as the insulin page already did. Neither page takes suspensions out of basal, which the Python metrics do. The queries work before and after migration 0004.
+
+The SQL was compared with the TypeScript rule on generated readings in a throwaway database, with and without the new status column, and gave the same counts. That comparison is not part of the test suite because it needs an extra package.
+
 ## Not verified
 
 - The fixes above were tested on synthetic tables, not on the owner's data again.
