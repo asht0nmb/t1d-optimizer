@@ -5,17 +5,67 @@ from __future__ import annotations
 import logging
 from datetime import date, timedelta
 
-from .builders import build_all
+from core.schema import DERIVED_TABLES
+
+from .builders import build_all, build_pump_settings_df
 from .client import fetch_pump_events, get_api, get_pump_metadata
 from .redaction import mask_serial
 from .enrich import load_config
-from .storage import clean_all, load_fetch_state, save_df, save_fetch_state
+from .derive import rebuild_derived
+from .pipeline_version import PIPELINE_VERSION
+from .raw_log import RawArchive, clock_changes, parse_events
+from . import storage as store
+from .storage import load_fetch_state, read_pipeline_version, save_df, save_fetch_state
 
 logger = logging.getLogger(__name__)
 
 
+class StaleDataError(RuntimeError):
+    """The files on disk were written by another pipeline version."""
+
+
+def _require_current_data() -> None:
+    """Refuse to add new rows to files with an older layout."""
+    found = read_pipeline_version()
+    if found not in (None, PIPELINE_VERSION):
+        raise StaleDataError(
+            f"data/processed was written by pipeline v{found}; this code writes "
+            f"v{PIPELINE_VERSION}. Run `uv run python main.py fetch --clean`."
+        )
+
+
+def save_built(dfs: dict, serial: str, config: dict) -> None:
+    """Store one pump's new rows, then recompute what depends on them."""
+    for name, df in dfs.items():
+        if name in DERIVED_TABLES:
+            continue
+        if not df.empty:
+            save_df(name, df)
+        logger.info("  %s: %d rows", name, len(df))
+    for name, count in rebuild_derived(store._default_storage(), serial, config).items():
+        logger.info("  %s: %d rows (rebuilt from full history)", name, count)
+
+
+def rebuild_from_archive(archive: RawArchive, config: dict) -> list[str]:
+    """Build every table again from archived raw logs, without the network.
+
+    Writes to ``ingestion.storage.PROCESSED_DIR``. Returns the pumps built.
+    """
+    built = []
+    for serial in archive.serials():
+        window = archive.load(serial)
+        logger.info("Pump %s: %d archived events", mask_serial(serial), len(window.events))
+        dfs = build_all(
+            parse_events(window.events), serial, config, clock_changes(window.clock_changes)
+        )
+        save_built(dfs, serial, config)
+        built.append(serial)
+    return built
+
+
 def run_full_fetch() -> None:
     """Fetch ALL data from ALL pumps. Always additive (concat + dedup)."""
+    _require_current_data()
     api = get_api()
     metadata = get_pump_metadata(api)
     state = load_fetch_state()
@@ -30,7 +80,7 @@ def run_full_fetch() -> None:
         end = pump["maxDateWithEvents"][:10]
 
         logger.info("Pump %s: fetching full range %s → %s", mask_serial(serial), start, end)
-        _process_pump(api, device_id, serial, start, end, state, config)
+        _process_pump(api, device_id, serial, start, end, state, config, pump)
 
     save_fetch_state(state)
     logger.info("Full fetch complete.")
@@ -38,6 +88,7 @@ def run_full_fetch() -> None:
 
 def run_incremental_fetch() -> None:
     """Fetch only new data since last fetch per pump."""
+    _require_current_data()
     api = get_api()
     metadata = get_pump_metadata(api)
     state = load_fetch_state()
@@ -62,7 +113,7 @@ def run_incremental_fetch() -> None:
             start = (date.fromisoformat(last_end) - timedelta(days=1)).isoformat()
             logger.info("Pump %s: incremental from %s → %s", mask_serial(serial), start, max_date)
 
-        _process_pump(api, device_id, serial, start, max_date, state, config)
+        _process_pump(api, device_id, serial, start, max_date, state, config, pump)
 
     save_fetch_state(state)
     logger.info("Incremental update complete.")
@@ -74,6 +125,7 @@ def run_day_fetch(date_str: str) -> None:
     start = (target - timedelta(days=1)).isoformat()
     end = (target + timedelta(days=1)).isoformat()
 
+    _require_current_data()
     api = get_api()
     metadata = get_pump_metadata(api)
     config = load_config()
@@ -86,17 +138,14 @@ def run_day_fetch(date_str: str) -> None:
     logger.info("Day fetch: pump %s, range %s → %s", mask_serial(serial), start, end)
 
     # Fetch and process without updating fetch state
-    events = fetch_pump_events(api, device_id, start, end, pump_serial=serial).events
+    fetched = fetch_pump_events(api, device_id, start, end, pump_serial=serial)
 
-    if not events:
+    if not fetched.events:
         logger.info("No events returned for %s", date_str)
         return
 
-    dfs = build_all(events, serial, config)
-    for name, df in dfs.items():
-        if not df.empty:
-            save_df(name, df)
-            logger.info("  %s: %d rows saved", name, len(df))
+    dfs = build_all(fetched.events, serial, config, fetched.clock_changes)
+    save_built(dfs, serial, config)
 
     logger.info("Day fetch complete for %s", date_str)
 
@@ -109,8 +158,9 @@ def _process_pump(
     end: str,
     state: dict,
     config: dict | None = None,
+    pump: dict | None = None,
 ) -> None:
-    """Fetch events for one pump, build all DataFrames, and save."""
+    """Fetch events for one pump, archive the raw log, build all DataFrames, and save."""
     fetched = fetch_pump_events(
         api, device_id, start, end, pump_serial=serial,
     )
@@ -120,15 +170,15 @@ def _process_pump(
         logger.info("Pump %s: no events returned", mask_serial(serial))
         return
 
-    # Build all DataFrames (enriched if config is provided)
-    dfs = build_all(events, serial, config)
+    archive = RawArchive()
+    for window_start, window_end, window in fetched.windows:
+        archive.save(serial, window_start, window_end, window)
 
-    for name, df in dfs.items():
-        if not df.empty:
-            save_df(name, df)
-            logger.info("  %s: %d rows saved", name, len(df))
-        else:
-            logger.info("  %s: 0 rows (skipped)", name)
+    config = config or {}
+    dfs = build_all(events, serial, config, fetched.clock_changes)
+    if pump is not None:
+        dfs["pump_settings"] = build_pump_settings_df(pump)
+    save_built(dfs, serial, config)
 
     # Update fetch state
     if serial not in state:

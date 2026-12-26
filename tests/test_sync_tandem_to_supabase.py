@@ -14,6 +14,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
+from core.schema import DERIVED_TABLES
 from core.storage.records import FetchState, UpsertResult
 from ingestion import redaction, sync_health
 from ingestion.client import FetchResult
@@ -108,9 +109,12 @@ def patched_sync(monkeypatch, mock_config):
     )
     container.build_all = MagicMock(return_value=_enriched_dfs())
     container.load_config = MagicMock(return_value=mock_config)
+    container.rebuild_derived = MagicMock(return_value={"site_issues": 1, "cgm_gaps": 1})
+    monkeypatch.setattr(sync, "rebuild_derived", container.rebuild_derived)
 
     storage = MagicMock()
     storage.get_fetch_state.return_value = None
+    storage.get_pipeline_version.return_value = sync.PIPELINE_VERSION
     storage.upsert_table.return_value = UpsertResult(
         rows_received=1, rows_inserted=1, rows_skipped=0, elapsed_seconds=0.01,
     )
@@ -137,7 +141,7 @@ class TestEnrichmentBeforeUpsert:
         sync.run_sync(dry_run=False)
 
         patched_sync.build_all.assert_called()
-        _events, serial, config = patched_sync.build_all.call_args.args
+        _events, serial, config, _changes = patched_sync.build_all.call_args.args
         assert config is mock_config
         assert config is not None
 
@@ -151,15 +155,16 @@ class TestEnrichmentBeforeUpsert:
         assert "requests" in upsert_calls
         assert "bolus_category" in upsert_calls["requests"].columns
 
-    def test_upserts_site_issues_and_cgm_gaps(self, patched_sync):
+    def test_derived_tables_are_rebuilt_not_upserted(self, patched_sync, mock_config):
+        """A window sees only part of a gap or suspension."""
         sync.run_sync(dry_run=False)
 
-        upserted = {call.args[0] for call in patched_sync.storage.upsert_table.call_args_list}
-        assert "site_issues" in upserted
-        assert "cgm_gaps" in upserted
+        upserted = {c.args[0] for c in patched_sync.storage.upsert_table.call_args_list}
+        assert not upserted & set(DERIVED_TABLES)
+        patched_sync.rebuild_derived.assert_called_once_with(
+            patched_sync.storage, "SN_A", mock_config
+        )
 
-
-class TestDryRun:
     def test_dry_run_skips_upsert_and_fetch_state(self, patched_sync):
         sync.run_sync(dry_run=True)
 
@@ -680,3 +685,35 @@ class TestPerPumpIsolation:
         formatter = redaction.RedactingFormatter("%(message)s")
         for rec in caplog.records:
             assert "SN_SECRET_12345678" not in formatter.format(rec)
+
+
+class TestV5Guards:
+    def test_empty_fetch_exits_nonzero(self, patched_sync):
+        patched_sync.fetch_pump_events.return_value = FetchResult(
+            [], "2024-06-30", chunks_total=1
+        )
+        assert sync.run_sync(dry_run=False) == 1
+        patched_sync.storage.upsert_table.assert_not_called()
+
+    def test_database_at_another_version_is_not_written(self, patched_sync):
+        patched_sync.storage.get_pipeline_version.return_value = 4
+        assert sync.run_sync(dry_run=False) == 1
+        patched_sync.fetch_pump_events.assert_not_called()
+        patched_sync.storage.upsert_table.assert_not_called()
+        patched_sync.mock_conn.close.assert_called()
+
+    def test_complete_retired_pump_is_skipped_and_active_is_not(self, patched_sync):
+        old = _make_pump("SN_OLD", 1, "2020-01-01", "2021-01-01")
+        new = _make_pump("SN_NEW", 2, "2023-01-01", "2024-06-30")
+        patched_sync.get_pump_metadata.return_value = [old, new]
+        patched_sync.storage.get_fetch_state.side_effect = lambda serial: FetchState(
+            source_id=serial, last_cursor=None, last_fetched_at=None,
+            payload={
+                "last_successful_chunk_end": "2024-06-30",
+                "source_max": {"SN_OLD": old, "SN_NEW": new}[serial]["maxDateWithEvents"],
+            },
+            source_kind="tconnectsync",
+        )
+        assert sync.run_sync(dry_run=False) == 0
+        fetched = [c.kwargs["pump_serial"] for c in patched_sync.fetch_pump_events.call_args_list]
+        assert fetched == ["SN_NEW"]

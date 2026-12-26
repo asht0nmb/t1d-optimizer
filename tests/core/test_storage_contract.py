@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 import pandas as pd
 import pytest
 
+from core.schema import DERIVED_TABLES
 from core.storage.memory import InMemoryStorage
 from core.storage.records import (
     AlertInsertResult,
@@ -38,44 +39,22 @@ UTC = timezone.utc
 # Implementations parameterized into every contract test.
 _STORAGE_IMPLS: list[str] = ["memory", "parquet", "supabase"]
 
-# Hostname substrings that must never appear in SUPABASE_TEST_URL — if the
-# env var points at one of these we refuse to run, even though the tests
-# clean state between each run. Belt-and-suspenders behind the
-# "use a dedicated test project" convention.
-#
-# Operators MUST populate this tuple with their production project's
-# hostname patterns (both direct and pooler) before running the supabase
-# suite against any real database. The fixture below fails loud if the
-# tuple is empty when ``SUPABASE_TEST_URL`` is set, so an empty list
-# can't silently slip past CI.
-#
-# TODO: externalise via SUPABASE_PROD_HOST_DENYLIST env var once we have
-# more than one production project to guard against; the constant
-# suffices for the single-project case.
-_PROD_HOST_PATTERNS: tuple[str, ...] = (
-    # Examples of what to put here once the production project's
-    # hostnames are known:
-    #     "db.<prod-project-id>.supabase.co",
-    #     "aws-0-<prod-region>.pooler.supabase.com",
-    # The substring match is intentionally generous; any hostname
-    # containing one of these strings triggers the refusal.
-)
-
-
 def _refuse_if_prod(url: str) -> None:
-    """Raise :class:`RuntimeError` if ``url`` matches the production project.
+    """Raise unless ``url`` is a database these tests may wipe.
 
-    Called by the ``supabase`` fixture branch and by Task 5's defensive
-    test that runs even without ``SUPABASE_TEST_URL`` set.
+    Every test clears all tables. A local database is fine. A hosted one must
+    be named in ``SUPABASE_TEST_HOST`` as well, so that pasting the production
+    URL into ``SUPABASE_TEST_URL`` is never enough.
     """
-    host = urlparse(url).hostname or ""
-    host = host.lower()
-    for pat in _PROD_HOST_PATTERNS:
-        if pat and pat.lower() in host:
-            raise RuntimeError(
-                f"SUPABASE_TEST_URL host {host!r} matches production "
-                f"pattern {pat!r}; refusing to run against prod."
-            )
+    host = (urlparse(url).hostname or "").lower()
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return
+    if host and host == os.environ.get("SUPABASE_TEST_HOST", "").lower():
+        return
+    raise RuntimeError(
+        f"refusing to run destructive tests against {host!r}: it is not local "
+        "and SUPABASE_TEST_HOST does not name it"
+    )
 
 
 @pytest.fixture(params=_STORAGE_IMPLS)
@@ -95,13 +74,6 @@ def storage(request, tmp_path: Path):
             url = os.environ.get("SUPABASE_TEST_URL")
             if not url:
                 pytest.skip("SUPABASE_TEST_URL not set")
-            if not _PROD_HOST_PATTERNS:
-                pytest.fail(
-                    "_PROD_HOST_PATTERNS in tests/core/test_storage_contract.py "
-                    "is empty; populate it with the production project's "
-                    "hostname patterns before running the supabase suite. "
-                    "Refusing to run with the safety net disabled."
-                )
             _refuse_if_prod(url)
             from core.storage.supabase import SupabaseStorage
             s = SupabaseStorage.from_pooler_url(url)
@@ -130,7 +102,7 @@ def _cgm_df(rows: list[tuple[str, int, datetime, int, bool]]) -> pd.DataFrame:
                 "timestamp": t,
                 "bg_mgdl": bg,
                 "backfilled": b,
-                "sensor_timestamp": None,
+                "received_timestamp": None,
             }
             for (s, n, t, bg, b) in rows
         ]
@@ -571,3 +543,87 @@ class TestCleanAll:
             "anomaly_spike", within=timedelta(days=365)
         ) == []
         assert storage.list_detection_results() == []
+
+
+# ---------------------------------------------------------------------------
+# replace_pump_rows
+# ---------------------------------------------------------------------------
+
+_T = datetime(2031, 1, 1, 8, tzinfo=UTC)
+
+
+def _issues(serial: str, *counts: int) -> pd.DataFrame:
+    return pd.DataFrame([
+        {
+            "pump_serial": serial,
+            "first_occlusion_ts": _T + timedelta(hours=i),
+            "last_occlusion_ts": _T + timedelta(hours=i, minutes=5),
+            "occlusion_count": n,
+            "resolved_by_site_change_ts": pd.NaT,
+            "resolution_delay_minutes": float("nan"),
+        }
+        for i, n in enumerate(counts)
+    ])
+
+
+class TestReplacePumpRows:
+    def _counts(self, storage) -> dict[str, list[int]]:
+        df = storage.read_all_table("site_issues")
+        if df.empty:
+            return {}
+        return {s: g["occlusion_count"].tolist() for s, g in df.groupby("pump_serial")}
+
+    def test_replaces_one_pump_only(self, storage):
+        storage.upsert_table("site_issues", _issues("P1", 2, 3))
+        storage.upsert_table("site_issues", _issues("P2", 4))
+        assert storage.replace_pump_rows("site_issues", "P1", _issues("P1", 9)) == 1
+        assert self._counts(storage) == {"P1": [9], "P2": [4]}
+
+    def test_empty_frame_clears_the_pump(self, storage):
+        storage.upsert_table("site_issues", _issues("P1", 2))
+        storage.upsert_table("site_issues", _issues("P2", 4))
+        assert storage.replace_pump_rows("site_issues", "P1", pd.DataFrame()) == 0
+        assert self._counts(storage) == {"P2": [4]}
+
+    def test_works_on_a_table_with_no_rows(self, storage):
+        storage.replace_pump_rows("site_issues", "P1", _issues("P1", 2))
+        assert self._counts(storage) == {"P1": [2]}
+
+    def test_rejects_other_pumps_and_repeated_keys(self, storage):
+        storage.upsert_table("site_issues", _issues("P1", 2))
+        with pytest.raises(ValueError):
+            storage.replace_pump_rows("site_issues", "P1", _issues("P2", 3))
+        twice = pd.concat([_issues("P1", 3), _issues("P1", 4)])
+        with pytest.raises(ValueError):
+            storage.replace_pump_rows("site_issues", "P1", twice)
+        assert self._counts(storage) == {"P1": [2]}
+
+    def test_failed_write_keeps_the_old_rows(self, storage):
+        storage.upsert_table("site_issues", _issues("P1", 2))
+        broken = _issues("P1", 3).drop(columns=["last_occlusion_ts"])
+        broken["last_occlusion_ts"] = None  # required, so Postgres refuses it
+        try:
+            storage.replace_pump_rows("site_issues", "P1", broken)
+        except Exception:  # noqa: BLE001 - each backend has its own error
+            assert self._counts(storage) == {"P1": [2]}
+
+
+def test_a_full_day_survives_every_backend(storage):
+    """Every table built from raw events can be written and read back."""
+    from ingestion.builders import build_all
+    from ingestion.derive import rebuild_derived
+    from ingestion.raw_log import clock_changes, parse_events
+    from tests.raw_events import CONFIG, day_of_raw_events
+
+    raw, changes = day_of_raw_events()
+    frames = build_all(parse_events(raw), "P1", CONFIG, clock_changes(changes))
+    for name, df in frames.items():
+        if name not in DERIVED_TABLES and not df.empty:
+            assert storage.upsert_table(name, df).rows_inserted == len(df), name
+            again = storage.upsert_table(name, df)
+            assert again.rows_inserted == 0, name
+    counts = rebuild_derived(storage, "P1", CONFIG)
+    assert counts == rebuild_derived(storage, "P1", CONFIG)
+    for name, count in counts.items():
+        assert len(storage.read_all_table(name)) == count, name
+        assert count == len(frames[name]), name

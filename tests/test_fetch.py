@@ -60,6 +60,11 @@ def patched_fetch(monkeypatch, three_pumps):
     monkeypatch.setattr(fetch, "load_fetch_state", container.load_fetch_state)
     monkeypatch.setattr(fetch, "save_fetch_state", container.save_fetch_state)
 
+    container.rebuild_derived = MagicMock(return_value={})
+    monkeypatch.setattr(fetch, "rebuild_derived", container.rebuild_derived)
+    monkeypatch.setattr(fetch, "read_pipeline_version", lambda: None)
+    monkeypatch.setattr(fetch, "RawArchive", container.RawArchive)
+
     return container
 
 

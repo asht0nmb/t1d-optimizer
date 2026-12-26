@@ -183,3 +183,35 @@ insights:
     reword_findings: false
     # Personal data goes only to a model on this machine unless the owner sets this to true.
     allow_personal_data_off_device: false
+
+# Offline forecasting research (forecasting/). Nothing here is used live.
+forecasting:
+  dia_hours: 5.0                  # insulin duration; with the peak below, tracks the pump's own IOB closely
+  peak_minutes: 65.0              # insulin activity peak, chosen by matching the pump's reported IOB
+  carb_absorption_minutes: 180.0  # assumed absorption time for logged carbs
+  carb_delay_minutes: 10.0        # assumed delay before carbs act (Loop uses the same)
+  correction_target_mgdl: 110.0   # correction target used to recover the ISF from past boluses
+  basal_baseline_days: 7          # trailing median used as "usual" basal
+  basal_hold_minutes: 60          # a basal rate is trusted this long after its last record
+  valid_bg_min: 40
+  valid_bg_max: 400
+  bg_fill_steps: 3                # 5-minute steps a reading may be carried forward inside a feature window
+  retired_pump_tail_days: 3       # drop each retired pump's last days (duplicated, clock-shifted rows)
+  dense_basal_rows_per_day: 100   # days with more closely spaced basal rows than this are treated as duplicated
+  dense_cgm_rows_per_day: 10      # same idea for live CGM readings (a pump clock set backwards)
+  horizons_minutes: [30, 60, 90, 120]
+  low_mgdl: 70.0
+  high_mgdl: 180.0
+
+# Retrospective pattern detection (forecasting/patterns.py, forecasting/episodes.py).
+patterns:
+  rise_window_minutes: 45         # window over which unexplained rise is summed
+  rise_deviation_mgdl: 45.0       # summed unexplained rise that opens an episode
+  rise_merge_minutes: 90          # crossings closer than this are one episode
+  carb_lookback_minutes: 180      # logged carbs this recent explain an episode
+  carb_lookahead_minutes: 60      # so do carbs logged this soon after it starts
+  block_hours: 3                  # time-of-day block length
+  window_days: 28                 # days per pattern scan
+  min_days: 14                    # days with data needed to test a block
+  fdr_q: 0.05                     # false-discovery rate across blocks
+  permutations: 1000

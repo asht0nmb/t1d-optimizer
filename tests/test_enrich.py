@@ -279,7 +279,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("09:15"), "event_type": "site_change", "event_subtype": "tubing"},
@@ -293,7 +293,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("11:30"), "event_type": "site_change", "event_subtype": "tubing"},
@@ -307,7 +307,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("07:00"), "event_type": "site_change", "event_subtype": "tubing"},
@@ -334,7 +334,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("09:00"), "event_type": "site_change", "event_subtype": "tubing"},
@@ -360,7 +360,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("09:00"), "event_type": "site_change", "event_subtype": "tubing"},
@@ -378,7 +378,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -397,7 +397,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -416,7 +416,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -436,7 +436,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -455,7 +455,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -474,7 +474,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -493,7 +493,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -512,7 +512,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {
@@ -532,7 +532,7 @@ class TestEnrichEventsDf:
 
         events = _events_frame([])
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
         ])
         out = enrich_events_df(
             events, alarms, {"forced_window_minutes": 120, "cartridge_real_fill_threshold": 220}
@@ -558,7 +558,7 @@ class TestEnrichEventsDf:
         from ingestion.enrich import enrich_events_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "cleared"},
+            {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "cleared"},
         ])
         events = _events_frame([
             {"timestamp": ts("09:00"), "event_type": "site_change", "event_subtype": "tubing"},
@@ -577,7 +577,7 @@ class TestEnrichEventsDf:
                 {"timestamp": ts("09:00"), "event_type": "site_change", "event_subtype": "tubing"},
             ]),
             "alarms": _alarms_frame([
-                {"timestamp": ts("08:06"), "alarm_name": "BatteryShutdownAlarm", "action": "activated"},
+                {"timestamp": ts("08:06"), "alarm_name": "battery_shutdown_alarm", "action": "activated"},
             ]),
         }
         config = {
@@ -611,7 +611,7 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         out = build_site_issues_df(alarms, _empty_events(), _cfg())
         assert out.empty
@@ -620,8 +620,8 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:45"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:45"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         out = build_site_issues_df(alarms, _empty_events(), _cfg())
         assert len(out) == 1
@@ -635,9 +635,9 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("11:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("12:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("11:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("12:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         out = build_site_issues_df(alarms, _empty_events(), _cfg())
         assert len(out) == 1
@@ -647,10 +647,10 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("16:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("16:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("16:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("16:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         out = build_site_issues_df(alarms, _empty_events(), _cfg())
         assert len(out) == 2
@@ -662,8 +662,8 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("11:00"), "event_type": "site_change", "event_subtype": "cannula"},
@@ -679,8 +679,8 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("11:00"), "event_type": "site_change", "event_subtype": "cartridge"},
@@ -694,8 +694,8 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("11:00"), "event_type": "site_change", "event_subtype": "cartridge"},
@@ -710,8 +710,8 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         out = build_site_issues_df(alarms, _empty_events(), _cfg())
         assert pd.isna(out.iloc[0]["resolved_by_site_change_ts"])
@@ -732,9 +732,9 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:05"), "alarm_name": "OcclusionAlarm", "action": "cleared"},
-            {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "cleared"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:05"), "alarm_name": "occlusion_alarm", "action": "cleared"},
+            {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "cleared"},
         ])
         out = build_site_issues_df(alarms, _empty_events(), _cfg())
         # Only one activated occlusion → no cluster.
@@ -744,8 +744,8 @@ class TestBuildSiteIssuesDf:
         from ingestion.enrich import build_site_issues_df
 
         alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-            {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+            {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+            {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
         ])
         events = _events_frame([
             {"timestamp": ts("11:00"), "event_type": "site_change", "event_subtype": "cannula"},
@@ -763,8 +763,8 @@ class TestBuildSiteIssuesDf:
                 {"timestamp": ts("11:00"), "event_type": "site_change", "event_subtype": "cannula"},
             ]),
             "alarms": _alarms_frame([
-                {"timestamp": ts("10:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-                {"timestamp": ts("10:30"), "alarm_name": "OcclusionAlarm", "action": "activated"},
+                {"timestamp": ts("10:00"), "alarm_name": "occlusion_alarm", "action": "activated"},
+                {"timestamp": ts("10:30"), "alarm_name": "occlusion_alarm", "action": "activated"},
             ]),
         }
         config = {
@@ -784,142 +784,3 @@ class TestBuildSiteIssuesDf:
         assert site_issues.iloc[0]["resolved_by_site_change_ts"] == ts("11:00")
 
 
-# ---------------------------------------------------------------------------
-# Task 1.4 — build_cgm_gaps_df
-# ---------------------------------------------------------------------------
-
-class TestBuildCgmGapsDf:
-    def test_single_closed_gap(self):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "activated"},
-            {"timestamp": ts("10:25"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "cleared"},
-        ])
-        out = build_cgm_gaps_df(alarms)
-        assert len(out) == 1
-        row = out.iloc[0]
-        assert row["start_ts"] == ts("10:00")
-        assert row["end_ts"] == ts("10:25")
-        assert row["duration_minutes"] == pytest.approx(25.0)
-        assert row["ongoing"] == False  # noqa: E712
-        assert row["pump_serial"] == SERIAL
-
-    def test_unclosed_gap_marked_ongoing(self):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "activated"},
-        ])
-        out = build_cgm_gaps_df(alarms)
-        assert len(out) == 1
-        row = out.iloc[0]
-        assert row["start_ts"] == ts("10:00")
-        assert pd.isna(row["end_ts"])
-        assert pd.isna(row["duration_minutes"])
-        assert row["ongoing"] == True  # noqa: E712
-
-    def test_multiple_sequential_gaps(self):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        alarms = _alarms_frame([
-            {"timestamp": ts("08:00"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "activated"},
-            {"timestamp": ts("08:10"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "cleared"},
-            {"timestamp": ts("14:00"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "activated"},
-            {"timestamp": ts("14:30"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "cleared"},
-        ])
-        out = build_cgm_gaps_df(alarms)
-        assert len(out) == 2
-        assert list(out["start_ts"]) == [ts("08:00"), ts("14:00")]
-        assert list(out["end_ts"]) == [ts("08:10"), ts("14:30")]
-        assert list(out["duration_minutes"]) == [pytest.approx(10.0), pytest.approx(30.0)]
-        assert list(out["ongoing"]) == [False, False]
-
-    def test_double_activated_closes_previous(self, caplog):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        alarms = _alarms_frame([
-            {"timestamp": ts("08:00"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "activated"},
-            {"timestamp": ts("08:10"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "activated"},
-            {"timestamp": ts("08:30"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "cleared"},
-        ])
-        with caplog.at_level("WARNING"):
-            out = build_cgm_gaps_df(alarms)
-        assert len(out) == 2
-        # First gap was force-closed at the second activation's timestamp.
-        assert out.iloc[0]["start_ts"] == ts("08:00")
-        assert out.iloc[0]["end_ts"] == ts("08:10")
-        assert out.iloc[0]["duration_minutes"] == pytest.approx(10.0)
-        assert out.iloc[0]["ongoing"] == False  # noqa: E712
-        # Second gap was paired normally.
-        assert out.iloc[1]["start_ts"] == ts("08:10")
-        assert out.iloc[1]["end_ts"] == ts("08:30")
-        assert "unpaired" in caplog.text.lower() or "double" in caplog.text.lower()
-
-    def test_ignores_non_cgm_out_of_range(self):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "category": "cgm_alert",
-             "alarm_name": "cgm_high", "action": "activated"},
-            {"timestamp": ts("10:05"), "category": "cgm_alert",
-             "alarm_name": "cgm_high", "action": "cleared"},
-            {"timestamp": ts("11:00"), "alarm_name": "OcclusionAlarm", "action": "activated"},
-        ])
-        out = build_cgm_gaps_df(alarms)
-        assert out.empty
-
-    def test_empty_alarms(self):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        out = build_cgm_gaps_df(_alarms_frame([]))
-        assert out.empty
-        for col in ["start_ts", "end_ts", "duration_minutes", "pump_serial", "ongoing"]:
-            assert col in out.columns
-
-    def test_none_alarms_returns_empty(self):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        out = build_cgm_gaps_df(None)
-        assert out.empty
-        for col in ["start_ts", "end_ts", "duration_minutes", "pump_serial", "ongoing"]:
-            assert col in out.columns
-
-    def test_cleared_without_activated_logs_and_skips(self, caplog):
-        from ingestion.enrich import build_cgm_gaps_df
-
-        alarms = _alarms_frame([
-            {"timestamp": ts("10:00"), "category": "cgm_alert",
-             "alarm_name": "cgm_out_of_range", "action": "cleared"},
-        ])
-        with caplog.at_level("WARNING"):
-            out = build_cgm_gaps_df(alarms)
-        assert out.empty
-        assert "unpaired" in caplog.text.lower()
-
-    def test_enrich_all_attaches_cgm_gaps_frame(self):
-        from ingestion.enrich import enrich_all
-
-        frames = {
-            "alarms": _alarms_frame([
-                {"timestamp": ts("10:00"), "category": "cgm_alert",
-                 "alarm_name": "cgm_out_of_range", "action": "activated"},
-                {"timestamp": ts("10:25"), "category": "cgm_alert",
-                 "alarm_name": "cgm_out_of_range", "action": "cleared"},
-            ]),
-        }
-        out = enrich_all(frames, config={})
-        assert "cgm_gaps" in out
-        gaps = out["cgm_gaps"]
-        assert len(gaps) == 1
-        assert gaps.iloc[0]["duration_minutes"] == pytest.approx(25.0)

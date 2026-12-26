@@ -151,7 +151,7 @@ def _code(event) -> int | None:
 
 def _stamp(event, serial: str, clock: PumpClock) -> dict:
     """The columns every pump-log row shares."""
-    when = event.eventTimestamp.datetime
+    when = clock.label(event.eventTimestamp.datetime)
     seqnum = _int(event, "seqNum")
     return {
         "pump_serial": serial,
@@ -166,6 +166,8 @@ def _frame(table: str, rows: list[dict], sort: str = "timestamp") -> pd.DataFram
     if "timestamp_utc" in df.columns:
         df["timestamp_utc"] = pd.to_datetime(df["timestamp_utc"], utc=True)
     if not df.empty:
+        if "seqnum" in df.columns and df["seqnum"].notna().all():
+            df = df.drop_duplicates("seqnum")  # the same event, fetched twice
         df = df.sort_values(sort, kind="stable").reset_index(drop=True)
     return df
 
@@ -696,7 +698,7 @@ def build_bg_readings_df(
 
 
 def build_clock_changes_df(
-    changes: list[ClockChange], pump_serial: str, home_timezone: str, clock: PumpClock
+    changes: list[ClockChange], pump_serial: str, clock: PumpClock
 ) -> pd.DataFrame:
     rows = []
     for c in changes:
@@ -704,8 +706,7 @@ def build_clock_changes_df(
         rows.append({
             "pump_serial": pump_serial,
             "seqnum": c.seqnum,
-            "timestamp": pd.Timestamp(c.wall_after).tz_localize(
-                home_timezone, ambiguous=False, nonexistent="shift_forward"),
+            "timestamp": pd.Timestamp(clock.label(c.wall_after)),
             "kind": "date" if abs(c.shift) >= timedelta(days=1) else "time",
             "wall_before": c.wall_before,
             "wall_after": c.wall_after,
@@ -782,12 +783,12 @@ def build_all(
     """
     changes = clock_changes or []
     ingestion_cfg = (config or {}).get("ingestion", {})
-    home = ingestion_cfg.get("timezone", "UTC")
+    home = ingestion_cfg.get("timezone")
     clock = PumpClock(build_segments(
-        changes, home,
+        changes, home or "UTC",
         snap_minutes=ingestion_cfg.get("clock_snap_minutes", 15),
         snap_tolerance_minutes=ingestion_cfg.get("clock_snap_tolerance_minutes", 10),
-    ))
+    ), home)
     args = (events, pump_serial, clock)
     result = {
         "cgm": build_cgm_df(*args),
@@ -801,7 +802,7 @@ def build_all(
         "cgm_connection": build_cgm_connection_df(*args),
         "pump_status": build_pump_status_df(*args),
         "bg_readings": build_bg_readings_df(*args),
-        "pump_clock_changes": build_clock_changes_df(changes, pump_serial, home, clock),
+        "pump_clock_changes": build_clock_changes_df(changes, pump_serial, clock),
         "suspension": build_suspension_df(*args),
     }
     _warn_unhandled(events)

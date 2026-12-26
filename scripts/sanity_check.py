@@ -24,12 +24,14 @@ from typing import Iterable
 
 import pandas as pd
 
+from core.relabel import relabel
 from detection.config import get_config
 from ingestion.storage import load_df
 from ingestion.version_guard import warn_if_stale
 from ingestion.view_data import (
     VIEW_MODES,
     ViewMode,
+    basal_by_day,
     ensure_enriched,
     strip_enriched_columns,
 )
@@ -86,7 +88,7 @@ def _load_all_frames(view: ViewMode) -> dict[str, pd.DataFrame]:
     frames: dict[str, pd.DataFrame] = {}
     for name in _ALL_FRAMES:
         df = load_df(name)
-        frames[name] = df if df is not None else pd.DataFrame()
+        frames[name] = relabel(name, df) if df is not None else pd.DataFrame()
 
     if view == "enriched":
         config = get_config()
@@ -154,9 +156,13 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
     print(f"\nBasal entries: {len(basal)}")
     tdd_basal = 0.0
     if not basal.empty:
-        # Each entry covers 5 min; total daily dose = sum(rate * 5/60)
-        tdd_basal = (basal["commanded_rate"] * 5 / 60).sum()
+        delivered = basal_by_day(frames, [target]).loc[target]
+        tdd_basal = delivered["units"]
         print(f"  Total basal insulin: {tdd_basal:.2f} u")
+        print(
+            f"  Suspended: {delivered['suspended_minutes']:.0f} min  |  "
+            f"No basal record: {delivered['unknown_minutes']:.0f} min"
+        )
         sources = basal["rate_source"].value_counts()
         for src, cnt in sources.items():
             print(f"    {src}: {cnt} entries")
@@ -175,7 +181,7 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
             ts = pd.to_datetime(row["suspend_timestamp"]).strftime("%H:%M")
             dur = f"{row['duration_minutes']:.0f}min" if pd.notna(row["duration_minutes"]) else "ongoing"
             suspect = " [SUSPECT]" if row.get("pairing_suspect") else ""
-            alarm = row.get("alarm_name", None)
+            alarm = row.get("cause_name", None)
             alarm_str = f"  ({alarm})" if alarm and pd.notna(alarm) else ""
             print(f"    {ts}  {dur}  reason={row['suspend_reason']}{alarm_str}{suspect}")
 
@@ -189,7 +195,7 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
             print(f"\nMode changes: {len(mode_changes)}")
             for _, row in mode_changes.iterrows():
                 ts = pd.to_datetime(row["timestamp"]).strftime("%H:%M")
-                prev = row.get("previous_mode", "?")
+                prev = row.get("previous_state", "?")
                 print(f"    {ts}  {prev} → {row['event_subtype']}")
 
         if not site_changes.empty:

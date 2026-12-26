@@ -18,6 +18,7 @@ import pandas as pd
 
 from core.alarm_registry import DELIVERY_STOPPED_ID, canonical_name
 from core.field_labels import FIELDS
+from core.relabel import relabel
 from core.schema import DERIVED_TABLES, TABLES
 from core.storage.protocol import Storage
 
@@ -31,6 +32,7 @@ __all__ = [
     "derive_suspensions",
     "derive_tables",
     "rebuild_derived",
+    "upgrade_v4_frames",
 ]
 
 # What the derived tables are computed from.
@@ -472,6 +474,35 @@ def derive_tables(frames: dict[str, pd.DataFrame], config: dict) -> dict[str, pd
         if any(len(p[name]) for p in parts) else parts[0][name]
         for name in parts[0]
     }
+
+
+def upgrade_v4_frames(frames: dict[str, pd.DataFrame], config: dict) -> dict[str, pd.DataFrame]:
+    """Bring frames stored before v5 as close to v5 as they can get.
+
+    Renames everything, finds the real cause of each suspension, and rebuilds
+    gaps, sessions and site changes. Fields v4 never stored stay empty. Frames
+    that are already v5 come back unchanged.
+    """
+    out = {n: relabel(n, df) if n in FIELDS else df for n, df in frames.items()}
+    suspension, alarms = out.get("suspension"), out.get("alarms")
+    if _usable(suspension) and suspension["start_seqnum"].isna().all() and _usable(alarms):
+        by_pump = {s: _Causes(a) for s, a in alarms.groupby("pump_serial")}
+        found = [
+            by_pump[s].find(t, r) if s in by_pump else (None, None, None)
+            for s, t, r in zip(
+                suspension["pump_serial"], suspension["suspend_timestamp"],
+                suspension["suspend_reason"],
+            )
+        ]
+        names = ["cause_category", "cause_id", "cause_name"]
+        out["suspension"] = suspension.assign(
+            **{n: [f[i] for f in found] for i, n in enumerate(names)}
+        )
+    gaps = out.get("cgm_gaps")
+    if not _usable(gaps) or (gaps["kind"] == "signal_loss_alert").all():
+        sources = {n: out[n] for n in ("cgm", "events", "alarms", "basal") if _usable(out.get(n))}
+        out.update(derive_tables(sources, config))
+    return out
 
 
 _BEGINNING = pd.Timestamp("2000-01-01", tz="UTC")
