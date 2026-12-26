@@ -48,10 +48,15 @@ def _build_message(on_disk: int | None) -> str | None:
     else:
         on_disk_label = f"v{on_disk}"
 
+    if storage.PROCESSED_DIR == storage.UPGRADED_DIR:
+        return (
+            f"Note: relabelled from {on_disk_label} files. Fields the old pipeline dropped "
+            f"stay empty until a new download."
+        )
     return (
         f"⚠️  PIPELINE VERSION MISMATCH: on-disk data is {on_disk_label}, "
-        f"code is v{PIPELINE_VERSION}. Run `uv run python main.py fetch --clean` "
-        f"to regenerate data."
+        f"code is v{PIPELINE_VERSION}. Run `uv run python main.py upgrade` to "
+        f"correct the labels, or `uv run python main.py fetch --clean` to download again."
     )
 
 
