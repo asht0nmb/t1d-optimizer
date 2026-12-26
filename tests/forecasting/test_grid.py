@@ -100,3 +100,18 @@ def test_an_override_bolus_without_carbs_is_recorded_separately():
     g = build_grid(f, ForecastConfig())
     assert g["override_u"].sum() == pytest.approx(6.0)
     assert g["carbs"].sum() == 0.0
+
+
+def test_readings_at_the_sensor_limits_count_as_the_limits():
+    # Record 0300 follows record 0200: 450 counts as 400, a zero marked high
+    # counts as 400, a zero marked low as 40, a bare zero is dropped.
+    f = frames()
+    f["cgm"]["glucose_status"] = None
+    f["cgm"].loc[2, "bg_mgdl"] = 450
+    f["cgm"].loc[3, ["bg_mgdl", "glucose_status"]] = [0, "high"]
+    f["cgm"].loc[4, ["bg_mgdl", "glucose_status"]] = [0, "low"]
+    f["cgm"].loc[5, "bg_mgdl"] = 0
+    g = build_grid(f, ForecastConfig())
+    step = [T0 + pd.Timedelta(minutes=5 * i) for i in (2, 3, 4, 5)]
+    assert g.loc[step[:3], "bg"].tolist() == [400.0, 400.0, 40.0]
+    assert np.isnan(g.loc[step[3], "bg"])
