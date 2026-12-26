@@ -92,15 +92,15 @@
     --warning: 40 84% 60%;
     --warning-foreground: 176 40% 8%;
 
-    --c-very-low: #b93596;
-    --c-low: #dc82c4;
+    --c-very-low: #b02a8c;
+    --c-low: #d678bd;
     --c-in: #35504c;
-    --c-high: #c8921a;
-    --c-very-high: #d4551a;
+    --c-high: #c99318;
+    --c-very-high: #c8420a;
     --c-trace: #c9dcd6;
     --c-target: #182f2e;
-    --c-basal: #7c9fea;
-    --c-meal: #4064d0;
+    --c-basal: #769ae8;
+    --c-meal: #4060d4;
     --c-automatic: #17a08f;
     --c-correction: #a56fe0;
     --c-unknown: #82938f;

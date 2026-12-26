@@ -18,6 +18,7 @@ import pandas as pd
 
 from core.alarm_registry import DELIVERY_STOPPED_ID, canonical_name
 from core.field_labels import FIELDS
+from core.pump_clock import ClockChange, changes_from_frame
 from core.relabel import relabel
 from core.schema import DERIVED_TABLES, TABLES
 from core.storage.protocol import Storage
@@ -31,6 +32,7 @@ __all__ = [
     "derive_site_changes",
     "derive_suspensions",
     "derive_tables",
+    "known_clock_changes",
     "rebuild_derived",
     "upgrade_v4_frames",
 ]
@@ -199,6 +201,10 @@ _GAP_ALERTS = (
     BATTERY_SHUTDOWN, "pump_reset_alarm",
 )
 _SIGNAL_LOSS = "cgm_out_of_range"
+# A pump in use writes a basal row every five minutes. Below half of that over a
+# day or more, it was not being worn.
+_IDLE_MIN_LENGTH = pd.Timedelta(days=1)
+_IDLE_SHARE = 0.5
 
 
 class _GapCauses:
@@ -232,6 +238,7 @@ def derive_cgm_gaps(
     config: dict,
     *,
     last_seen: pd.Timestamp | None = None,
+    basal: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Stretches without readings, taken from the readings themselves.
 
@@ -239,6 +246,8 @@ def derive_cgm_gaps(
     at the time and the readings arrived by backfill, so Control-IQ could not
     act on them. A stretch that was partly filled in gets a row of each kind.
     ``last_seen`` is the pump's latest event; a gap still open then is ongoing.
+    With ``basal``, a long gap in which the pump hardly logged any basal gets the
+    cause ``pump_not_in_use``: the pump was in a drawer, not missing a sensor.
     """
     if not _usable(cgm):
         return _frame("cgm_gaps", [])
@@ -249,6 +258,17 @@ def derive_cgm_gaps(
     serial = df["pump_serial"].iloc[0]
     late_at = pd.DatetimeIndex(df.loc[late, "_at"])
     rows: list[dict] = []
+
+    basal_at = (
+        pd.DatetimeIndex(_instants(basal).sort_values()) if _usable(basal) else None
+    )
+
+    def cause_of(lo: pd.Timestamp, hi: pd.Timestamp) -> str:
+        if basal_at is not None and hi - lo >= _IDLE_MIN_LENGTH:
+            logged = basal_at.searchsorted(hi, "left") - basal_at.searchsorted(lo, "right")
+            if logged < _IDLE_SHARE * ((hi - lo) / pd.Timedelta(minutes=5)):
+                return "pump_not_in_use"
+        return causes.find(lo, hi)
 
     def scan(readings: pd.DataFrame, kind: str) -> None:
         step = readings["_at"].diff()
@@ -266,7 +286,7 @@ def derive_cgm_gaps(
                 "pump_serial": serial, "start_ts": before["timestamp"],
                 "end_ts": after["timestamp"], "kind": kind,
                 "duration_minutes": minutes, "missing_readings": count,
-                "cause": causes.find(lo, hi), "ongoing": False,
+                "cause": cause_of(lo, hi), "ongoing": False,
             })
 
     scan(df, "missing")
@@ -276,7 +296,7 @@ def derive_cgm_gaps(
         rows.append({
             "pump_serial": serial, "start_ts": final["timestamp"], "end_ts": pd.NaT,
             "kind": "missing", "duration_minutes": float("nan"),
-            "missing_readings": None, "cause": causes.find(final["_at"], last_seen),
+            "missing_readings": None, "cause": cause_of(final["_at"], last_seen),
             "ongoing": True,
         })
     out = _frame("cgm_gaps", rows)
@@ -438,7 +458,7 @@ def _derive_one_pump(frames: dict[str, pd.DataFrame], config: dict) -> dict[str,
     if frames.get("cgm") is not None:
         out["cgm_gaps"] = derive_cgm_gaps(
             frames["cgm"], alarms, events, config.get("cgm_gaps", {}),
-            last_seen=_last_seen(frames),
+            last_seen=_last_seen(frames), basal=frames.get("basal"),
         )
     if events is not None:
         out["cgm_sessions"] = derive_cgm_sessions(events, alarms)
@@ -503,6 +523,21 @@ def upgrade_v4_frames(frames: dict[str, pd.DataFrame], config: dict) -> dict[str
         sources = {n: out[n] for n in ("cgm", "events", "alarms", "basal") if _usable(out.get(n))}
         out.update(derive_tables(sources, config))
     return out
+
+
+def known_clock_changes(
+    storage: Storage, pump_serial: str, fetched: list[ClockChange]
+) -> list[ClockChange]:
+    """Stored clock changes plus the ones just fetched.
+
+    Tandem currently sends the pump's whole clock history with every window.
+    Reading the stored ones as well keeps true times right if that changes.
+    """
+    stored = storage.read_all_table("pump_clock_changes")
+    if not stored.empty:
+        stored = stored[stored["pump_serial"] == pump_serial]
+    merged = {c.seqnum: c for c in [*changes_from_frame(stored), *fetched]}
+    return [merged[k] for k in sorted(merged)]
 
 
 _BEGINNING = pd.Timestamp("2000-01-01", tz="UTC")

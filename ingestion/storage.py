@@ -15,6 +15,7 @@ the bootstrap script keep working unchanged on day one of Phase 1.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -51,6 +52,7 @@ __all__ = [
     "write_pipeline_version",
     "read_pipeline_version",
     "clean_all",
+    "set_aside",
 ]
 
 
@@ -141,6 +143,20 @@ def read_pipeline_version() -> int | None:
 
 
 # ── housekeeping ─────────────────────────────────────────────────────────────
+
+def set_aside() -> Path | None:
+    """Move the stored files to a dated folder beside them, and return it.
+
+    A new full fetch can fail partway, and Tandem may no longer have what an
+    old pump once uploaded, so the previous copy is kept.
+    """
+    if not PROCESSED_DIR.exists() or not any(PROCESSED_DIR.iterdir()):
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    kept = PROCESSED_DIR.with_name(f"{PROCESSED_DIR.name}-before-{stamp}")
+    PROCESSED_DIR.rename(kept)
+    return kept
+
 
 def clean_all() -> None:
     """Delete all parquet files, the fetch-state file, and the version sidecar."""

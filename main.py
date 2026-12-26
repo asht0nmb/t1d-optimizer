@@ -15,7 +15,7 @@ def main():
     sub = parser.add_subparsers(dest="command")
 
     fetch_parser = sub.add_parser("fetch", help="Full fetch from all pumps (additive)")
-    fetch_parser.add_argument("--clean", action="store_true", help="Wipe data/processed/ before fetching")
+    fetch_parser.add_argument("--clean", action="store_true", help="Start data/processed/ again; the old files are kept in a dated folder beside it")
 
     sub.add_parser("update", help="Incremental update (new data since last fetch)")
 
@@ -67,6 +67,26 @@ def main():
         "--explain", action="store_true", help="Say what each metric means"
     )
 
+    upgrade_parser = sub.add_parser(
+        "upgrade",
+        help="Relabel stored files to the current layout, in a new folder, without a download",
+    )
+    upgrade_parser.add_argument("--from", dest="source", default="data/processed")
+    upgrade_parser.add_argument("--to", dest="target", default="data/upgraded")
+
+    rebuild_parser = sub.add_parser(
+        "rebuild",
+        help="Build every table again from the archived raw pump log (data/raw), in a new folder",
+    )
+    rebuild_parser.add_argument("--from", dest="source", default="data/raw")
+    rebuild_parser.add_argument("--to", dest="target", default="data/rebuilt")
+
+    audit_parser = sub.add_parser(
+        "audit", help="Check stored data for missing, doubled or unlabelled rows (prints counts only)",
+    )
+    audit_parser.add_argument("--data", default="data/processed", help="Folder to check")
+    audit_parser.add_argument("--json", action="store_true", help="Print the results as JSON")
+
     sub.add_parser(
         "dashboard",
         help="Launch the local Streamlit dashboard (apps/local)",
@@ -108,9 +128,11 @@ def main():
     )
 
     if args.command == "fetch":
-        from ingestion import run_full_fetch, clean_all
+        from ingestion import run_full_fetch, set_aside
         if args.clean:
-            clean_all()
+            kept = set_aside()
+            if kept:
+                print(f"Kept the previous files in {kept}")
         run_full_fetch()
 
     elif args.command == "update":
@@ -128,6 +150,10 @@ def main():
     elif args.command == "viz":
         from scripts.daily_viz import daily_viz
         daily_viz(args.date, view=args.view)
+
+    elif args.command in ("upgrade", "rebuild", "audit"):
+        from ingestion import cli
+        sys.exit(getattr(cli, args.command)(args))
 
     elif args.command == "doctor":
         from scripts.doctor import doctor
