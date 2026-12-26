@@ -10,7 +10,18 @@ import pytest
 from core.schema import TABLES, TableSpec, get_spec
 
 
+MIGRATION = "0004_schema_v5.sql"
+
 EXPECTED_TABLE_NAMES = {
+    "pumping_events",
+    "alarm_annunciations",
+    "cgm_connection",
+    "pump_status",
+    "bg_readings",
+    "pump_clock_changes",
+    "pump_settings",
+    "site_changes",
+    "cgm_sessions",
     "cgm",
     "bolus",
     "requests",
@@ -49,7 +60,7 @@ class TestTableSpec:
 
 
 class TestTables:
-    def test_has_nine_data_tables(self):
+    def test_has_every_data_table(self):
         assert set(TABLES.keys()) == EXPECTED_TABLE_NAMES
 
     @pytest.mark.parametrize("name", sorted(EXPECTED_TABLE_NAMES))
@@ -62,12 +73,12 @@ class TestTables:
             ("cgm",         ("pump_serial", "seqnum"),            "timestamp"),
             ("bolus",       ("pump_serial", "bolus_id"),          "timestamp"),
             ("requests",    ("pump_serial", "bolus_id"),          "timestamp"),
-            ("basal",       ("pump_serial", "timestamp"),         "timestamp"),
-            ("suspension",  ("pump_serial", "suspend_timestamp"), "suspend_timestamp"),
+            ("basal",       ("pump_serial", "seqnum"),            "timestamp"),
+            ("suspension",  ("pump_serial", "start_seqnum"),      "suspend_timestamp"),
             ("events",      ("pump_serial", "seqnum"),            "timestamp"),
             ("alarms",      ("pump_serial", "seqnum"),            "timestamp"),
             ("site_issues", ("pump_serial", "first_occlusion_ts"),"first_occlusion_ts"),
-            ("cgm_gaps",    ("pump_serial", "start_ts"),          "start_ts"),
+            ("cgm_gaps",    ("pump_serial", "start_ts", "kind"),  "start_ts"),
         ],
     )
     def test_spec_shape_matches_plan(self, name, expected_pk, expected_time):
@@ -100,19 +111,19 @@ class TestGetSpec:
 
 
 # ---------------------------------------------------------------------------
-# Registry consistency with db/migrations/0001_init.sql
+# Registry consistency with the latest schema migration
 # ---------------------------------------------------------------------------
 
 
 def _read_migration_sql() -> str:
-    sql_path = Path(__file__).resolve().parents[2] / "db" / "migrations" / "0001_init.sql"
+    sql_path = Path(__file__).resolve().parents[2] / "db" / "migrations" / MIGRATION
     return sql_path.read_text()
 
 
 def _primary_key_from_migration(table: str, sql_text: str) -> tuple[str, ...]:
     """Pull the PRIMARY KEY (a, b) line from the CREATE TABLE block for `table`."""
     create_re = re.compile(
-        rf"CREATE TABLE IF NOT EXISTS {table} \((?P<body>.*?)^\);",
+        rf"CREATE TABLE {table} \((?P<body>.*?)^\);",
         re.DOTALL | re.MULTILINE,
     )
     match = create_re.search(sql_text)

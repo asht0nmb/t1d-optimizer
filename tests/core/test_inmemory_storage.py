@@ -31,7 +31,7 @@ def test_separate_instances_do_not_share_state():
     ts = datetime(2026, 5, 13, tzinfo=UTC)
     df = pd.DataFrame(
         [{"pump_serial": "P", "seqnum": 1, "timestamp": ts,
-          "bg_mgdl": 100, "backfilled": False, "sensor_timestamp": None}]
+          "bg_mgdl": 100, "backfilled": False, "received_timestamp": None}]
     )
     a.upsert_table("cgm", df)
     assert len(a.read_all_table("cgm")) == 1

@@ -27,7 +27,7 @@ import psycopg2
 import pytest
 
 from core.storage.records import AlertRecord, FetchState
-from tests.core.test_storage_contract import _PROD_HOST_PATTERNS, _refuse_if_prod
+from tests.core.test_storage_contract import _refuse_if_prod
 
 UTC = timezone.utc
 
@@ -46,11 +46,6 @@ def supabase_storage():
     url = os.environ.get("SUPABASE_TEST_URL")
     if not url:
         pytest.skip("SUPABASE_TEST_URL not set")
-    if not _PROD_HOST_PATTERNS:
-        pytest.fail(
-            "_PROD_HOST_PATTERNS in tests/core/test_storage_contract.py "
-            "is empty; populate it before running the supabase suite."
-        )
     _refuse_if_prod(url)
     from core.storage.supabase import SupabaseStorage
     s = SupabaseStorage.from_pooler_url(url)
@@ -136,8 +131,6 @@ class TestConnectionOwnership:
         url = os.environ.get("SUPABASE_TEST_URL")
         if not url:
             pytest.skip("SUPABASE_TEST_URL not set")
-        if not _PROD_HOST_PATTERNS:
-            pytest.fail("_PROD_HOST_PATTERNS is empty; populate before running.")
         _refuse_if_prod(url)
         from core.storage.supabase import SupabaseStorage
 
@@ -170,8 +163,6 @@ class TestConnectionOwnership:
         url = os.environ.get("SUPABASE_TEST_URL")
         if not url:
             pytest.skip("SUPABASE_TEST_URL not set")
-        if not _PROD_HOST_PATTERNS:
-            pytest.fail("_PROD_HOST_PATTERNS is empty; populate before running.")
         _refuse_if_prod(url)
         import psycopg2
         from core.storage.supabase import SupabaseStorage
@@ -259,44 +250,27 @@ class TestRecordExtensionsRoundTrip:
 
 
 # ---------------------------------------------------------------------------
-# Defensive prod-host denylist
+# Destructive tests only run on throwaway databases
 # ---------------------------------------------------------------------------
 
 
-class TestProdHostDenylist:
-    @pytest.mark.parametrize("pattern", _PROD_HOST_PATTERNS or ["unused.example.com"])
-    def test_refuse_if_prod_raises_on_match(self, pattern):
-        """Calling ``_refuse_if_prod`` with a URL whose host matches a
-        production pattern raises :class:`RuntimeError`.
+class TestOnlyThrowawayDatabases:
+    HOSTED = "postgres://user:pw@db.someproject.supabase.co:5432/postgres"
 
-        When ``_PROD_HOST_PATTERNS`` is empty (the initial state until
-        we add concrete prod project hostnames), the parametrize uses a
-        sentinel that we inject into the local list to exercise the
-        match branch.
-        """
-        # If the real list is empty, parametrize over a synthetic pattern
-        # and monkeypatch the module-level constant for this assertion.
-        if not _PROD_HOST_PATTERNS:
-            from tests.core import test_storage_contract as tc
+    def test_refuses_a_hosted_database(self, monkeypatch):
+        monkeypatch.delenv("SUPABASE_TEST_HOST", raising=False)
+        with pytest.raises(RuntimeError, match="refusing"):
+            _refuse_if_prod(self.HOSTED)
 
-            original = tc._PROD_HOST_PATTERNS
-            tc._PROD_HOST_PATTERNS = (pattern,)
-            try:
-                url = f"postgres://user:pw@{pattern}:6543/postgres"
-                with pytest.raises(RuntimeError, match="production"):
-                    _refuse_if_prod(url)
-            finally:
-                tc._PROD_HOST_PATTERNS = original
-        else:
-            url = f"postgres://user:pw@{pattern}:6543/postgres"
-            with pytest.raises(RuntimeError, match="production"):
-                _refuse_if_prod(url)
+    def test_refuses_when_another_host_is_named(self, monkeypatch):
+        monkeypatch.setenv("SUPABASE_TEST_HOST", "db.other.supabase.co")
+        with pytest.raises(RuntimeError, match="refusing"):
+            _refuse_if_prod(self.HOSTED)
 
-    def test_refuse_if_prod_allows_test_host(self):
-        """Hosts that don't match any prod pattern pass through silently."""
-        url = "postgres://user:pw@db.testproject.supabase.co:5432/postgres"
-        # Should not raise.
-        _refuse_if_prod(url)
+    def test_allows_local_and_named_hosts(self, monkeypatch):
+        _refuse_if_prod("postgres://postgres@127.0.0.1:5544/x")
+        monkeypatch.setenv("SUPABASE_TEST_HOST", "db.someproject.supabase.co")
+        _refuse_if_prod(self.HOSTED)
 
     def test_refuse_if_prod_does_not_match_partial_test_url(self):
         """The URL parser correctly extracts the host (sanity check)."""
@@ -351,7 +325,7 @@ def test_rls_denies_anon(supabase_storage):
                 "timestamp": ts,
                 "bg_mgdl": 120,
                 "backfilled": False,
-                "sensor_timestamp": None,
+                "received_timestamp": None,
             }
         ]
     )

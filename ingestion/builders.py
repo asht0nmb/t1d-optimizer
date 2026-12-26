@@ -166,6 +166,8 @@ def _frame(table: str, rows: list[dict], sort: str = "timestamp") -> pd.DataFram
     if "timestamp_utc" in df.columns:
         df["timestamp_utc"] = pd.to_datetime(df["timestamp_utc"], utc=True)
     if not df.empty:
+        if "seqnum" in df.columns and df["seqnum"].notna().all():
+            df = df.drop_duplicates("seqnum")  # the same event, fetched twice
         df = df.sort_values(sort, kind="stable").reset_index(drop=True)
     return df
 
