@@ -43,6 +43,10 @@ import logging
 import os
 import sys
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 logger = logging.getLogger("ci_tandem_smoke")
 
@@ -52,6 +56,25 @@ REQUIRED_ENV: tuple[str, ...] = ("TCONNECT_EMAIL", "TCONNECT_PASSWORD")
 SUMMARY_FRAMES: tuple[str, ...] = (
     "cgm", "bolus", "requests", "basal", "suspension", "events", "alarms",
 )
+
+
+def summarize_tables(dfs: dict[str, pd.DataFrame]) -> list[tuple[str, int, int]]:
+    """(table, rows, empty fields) for every table ``build_all`` returned.
+
+    The familiar tables come first, then any others (the v5 status tables
+    among them) by name, so a table the builders add is never left out of
+    the smoke result. An empty field is a column with no value in any row,
+    which is how a field the pump stopped sending, or a builder stopped
+    filling, shows up. Counts only: no values reach the log.
+    """
+    names = [n for n in SUMMARY_FRAMES if n in dfs]
+    names += sorted(n for n in dfs if n not in SUMMARY_FRAMES)
+    out = []
+    for name in names:
+        df = dfs[name]
+        empty = int(df.isna().all().sum()) if len(df) else 0
+        out.append((name, len(df), empty))
+    return out
 
 
 def _check_env() -> None:
@@ -166,7 +189,8 @@ def main() -> int:
     # summary line; enrichment isn't part of what this spike is validating.
     dfs = build_all(events, serial_masked, config=None)
 
-    summary_pairs = [f"{name}={len(dfs[name])}" for name in SUMMARY_FRAMES if name in dfs]
+    summary = summarize_tables(dfs)
+    summary_pairs = [f"{name}={rows}" for name, rows, _ in summary]
     logger.info("Per-category counts: %s", "  ".join(summary_pairs))
 
     print()
@@ -177,9 +201,9 @@ def main() -> int:
     print(f"  selected pump        : {serial_masked}")
     print(f"  window               : {start.isoformat()} → {end.isoformat()}")
     print(f"  total events fetched : {len(events)}")
-    for name in SUMMARY_FRAMES:
-        if name in dfs:
-            print(f"  {name:<20} : {len(dfs[name])}")
+    for name, rows, empty in summary:
+        note = f"  ({empty} empty fields)" if empty else ""
+        print(f"  {name:<20} : {rows}{note}")
     print("=" * 60)
 
     if failures:

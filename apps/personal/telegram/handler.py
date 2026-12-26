@@ -43,6 +43,7 @@ from apps.personal.telegram.digest import (
 from apps.personal.telegram.llm_assistant import LLMClient, answer_query, build_context
 from core.storage.protocol import Storage
 from detection.config import AppConfig
+from detection.readings import glucose_values
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +143,7 @@ def _trends_reply(
             days=1
         )
         cgm = _read_window(storage, "cgm", since, until)
-        bg = cgm["bg_mgdl"] if "bg_mgdl" in cgm.columns else None
+        bg = glucose_values(cgm, config) if "bg_mgdl" in cgm.columns else None
         tir_by_window[window] = (
             compute_tir(bg, low=config.bg_targets.low, high=config.bg_targets.high)
             if bg is not None

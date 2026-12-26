@@ -48,9 +48,12 @@ import numpy as np
 import pandas as pd
 
 from core.bolus_labels import is_meal
+from core.cgm_quality import clean_cgm as clean_cgm_rows
 from core.insulin_delivery import basal_segments, basal_summary
 from core.metrics.cgm_metrics import time_in_range
+from core.metrics.settings import MetricSettings
 from detection.config import AppConfig
+from detection.readings import glucose_values
 
 __all__ = ["daily_features"]
 
@@ -80,8 +83,10 @@ def daily_features(
 
     cgm = _slice(frames.get("cgm"), "timestamp", day_start, day_end)
     if "bg_mgdl" in cgm.columns:
-        # 0 is the pump's "no reading" marker (docs/decisions/0200).
-        cgm = cgm[cgm["bg_mgdl"] > 0]
+        # The shared value rule (docs/decisions/0200): status applied, values
+        # held to the sensor range, zeros with no status dropped.
+        sensor = MetricSettings.from_config(config)
+        cgm = clean_cgm_rows(cgm, sensor_low=sensor.sensor_low, sensor_high=sensor.sensor_high)
     bolus = _slice(frames.get("bolus"), "timestamp", day_start, day_end)
     basal = frames.get("basal")
     requests = _slice(frames.get("requests"), "timestamp", day_start, day_end)
@@ -146,7 +151,9 @@ def _cgm_features(cgm: pd.DataFrame, config: AppConfig) -> dict:
             "cv_bg": float("nan"),
         }
 
-    bg = cgm["bg_mgdl"].astype(float).to_numpy()
+    # The shared cleaning rule (docs/decisions/0200): status, sensor range,
+    # zeros, and copies of one reading.
+    bg = glucose_values(cgm, config).to_numpy()
     if bg.size == 0:
         return _cgm_features(cgm.iloc[0:0], config)
 
