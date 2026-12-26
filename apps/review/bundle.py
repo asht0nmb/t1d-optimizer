@@ -26,6 +26,8 @@ from core.metrics.report import ReportWindow
 from core.metrics.settings import MetricSettings
 from core.metrics.suite import compute_metric_suite
 from core.schema import TABLES
+from detection.config import CONFIG_PATH
+from ingestion.derive import derive_site_changes
 
 SCHEMA_VERSION = 2
 WINDOWS = (7, 14, 28)
@@ -272,6 +274,47 @@ def _suspension_end(
     return min([data_end, max(last) + pd.Timedelta(minutes=READING_MIN), *flows.iloc[:1]])
 
 
+def _taken_over(row: pd.Series, end: Any, basal: pd.DataFrame) -> Any:
+    """End a suspension early if another pump starts delivering during it.
+
+    A stopped pump says nothing about the insulin once its replacement is
+    running. The daily totals follow the same rule.
+    """
+    if basal.empty or "pump_serial" not in basal.columns or _first(row, "pump_serial") is None:
+        return end
+    others = basal[(basal["pump_serial"] != row["pump_serial"]) & (basal["_ts"] > row["suspend_timestamp"])
+                   & (basal["_ts"] < end) & (pd.to_numeric(basal["commanded_rate"], errors="coerce") > 0)]
+    return end if others.empty else others["_ts"].iloc[0]
+
+
+def _site_changes(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """The ``site_changes`` table (record 0009), sorted by time.
+
+    Stores written before that table existed have only the single steps, so
+    those are combined here by the same rule.
+    """
+    table, events = frames["site_changes"], frames["events"]
+    if table.empty and not events.empty:
+        steps = events[(events["event_type"] == "site_change")
+                       & events["event_subtype"].isin(["cartridge", "tubing", "cannula"])]
+        if steps.empty:
+            return table
+        rule = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")).get("site_changes", {})
+        parts = [derive_site_changes(own.assign(details=own["details"] if "details" in own else None), rule)
+                 for _, own in steps.groupby("pump_serial")]
+        table = pd.concat(parts, ignore_index=True)
+    if table.empty:
+        return table
+    return table.assign(started_at=_utc(table["started_at"])).sort_values("started_at")
+
+
+def _change_kind(row: pd.Series) -> str:
+    """``site`` with a new cannula, ``refill`` without one or after a shutdown."""
+    if _first(row, "forced_by_alarm"):
+        return "refill_after_shutdown"
+    return "site" if "cannula" in str(row["steps"]) else "refill"
+
+
 def _metric_rows(suite: Any) -> list[dict]:
     rows = []
     for key, v in suite.values.items():
@@ -430,6 +473,7 @@ def build_bundle(
     al = frames["alarms"]
     al = al if al.empty else al.assign(_ts=_utc(al["timestamp"])).sort_values("_ts")
     ev = frames["events"]
+    site_changes = _site_changes(frames)
 
     susp_spans: list[tuple[pd.Timestamp, pd.Timestamp, dict]] = []
     for _, r in frames["suspension"].iterrows():
@@ -439,6 +483,7 @@ def build_bundle(
         e = _suspension_end(r, basal, frames["cgm"], data_end) if is_open else r["resume_timestamp"]
         if e is None:
             continue
+        e = _taken_over(r, e, basal)
         name = _first(r, "cause_name", "alarm_name")
         susp_spans.append((clock.local(r["suspend_timestamp"]), clock.local(e), dict(
             reason=str(_first(r, "suspend_reason", "reason") or "unknown"),
@@ -516,17 +561,10 @@ def build_bundle(
                 dict(minute=minute, name=str(a["alarm_name"]), category=str(a["category"])))
 
     changes: dict[str, list[dict]] = {}
-    if not ev.empty:
-        evs = ev.assign(_ts=_utc(ev["timestamp"])).sort_values("_ts")
-        previous: pd.Timestamp | None = None
-        for _, e in evs[evs["event_type"] == "site_change"].iterrows():
-            # The pump logs cartridge, tubing and cannula separately; show one change.
-            if previous is not None and e["_ts"] - previous < pd.Timedelta(minutes=30):
-                continue
-            previous = e["_ts"]
-            if start <= e["_ts"] < end:
-                day, minute = clock.split(e["_ts"])
-                changes.setdefault(day, []).append(dict(minute=minute, kind="site"))
+    for _, c in site_changes.iterrows():
+        if start <= c["started_at"] < end:
+            day, minute = clock.split(c["started_at"])
+            changes.setdefault(day, []).append(dict(minute=minute, kind=_change_kind(c)))
 
     # Days on which the pump itself recorded anything about insulin.
     pump_days: set[str] = set()

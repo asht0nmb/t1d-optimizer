@@ -65,7 +65,7 @@ export interface ReviewDay {
   /** Pumps that logged readings or basal this day. */
   pumps: number;
   alarms: { minute: number; name: string; category: string }[];
-  changes: { minute: number; kind: string }[];
+  changes: { minute: number; kind: "site" | "refill" | "refill_after_shutdown" }[];
 }
 
 export interface Metric {

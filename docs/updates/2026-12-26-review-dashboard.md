@@ -48,6 +48,16 @@ A second agent and the metrics thread each reviewed the pages. The metrics threa
 - Suspended insulin has its own pattern, separate from missing readings.
 - `npm run start` and `npm run dev` now answer only on this computer.
 
+## Differences left on real data, traced
+
+The metrics thread's comparison left eight days in ten 28-day periods where the day page did not add up. Each was traced on a temporary copy of the real tables, since deleted.
+
+- Missing readings (4 days): single readings lost here and there, in gaps too short to draw. The page already gives their total.
+- Carbs (3 days): one bolus on each of two nights was entered just before midnight and delivered just after. The page now says how many grams fall on the other side of midnight.
+- Basal (1 day): the day the clocks went back. The drawn line adds up to the day's total once the repeated hour is summed in order, so that figure was right. The same day did show a false hour of "no readings", because the pump does not repeat the hour. That is fixed.
+
+A review of the combined branch found two more faults, both fixed: the steps of one site change could show as three changes, and a retired pump's suspension could cover the new pump's basal.
+
 ## The earlier hosted pages
 
 Day, compare, trends, AGP, heatmap and search read glucose straight from the database, so a stored zero counted as a low. They now follow the cleaning rule in records 0001 and 0200, from one file, `apps/web/lib/cgm-clean.ts`. The day page counts a basal rate for at most 15 minutes, as the insulin page already did. Neither page takes suspensions out of basal, which the Python metrics do. The queries work before and after migration 0004.
@@ -56,7 +66,6 @@ The SQL was compared with the TypeScript rule on generated readings in a throwaw
 
 ## Not verified
 
-- The fixes above were tested on synthetic tables, not on the owner's data again.
+- The site change and pump swap fixes were tested on synthetic tables only.
 - The export was checked for errors and counts. Nobody has compared its values with t:connect, and the pages have not been opened on real data.
-- On one real day the drawn basal adds up to 1.3 units less than the day's total. The cause was not traced.
 - The earlier Supabase pages were not opened with a real login after the restyle.

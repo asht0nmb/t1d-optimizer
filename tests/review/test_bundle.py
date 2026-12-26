@@ -343,6 +343,27 @@ class TestBundle:
         assert (b["carbs"], sum(x["carbs"] for x in b["boluses"])) == (60, 105)
         assert b["carbs_apart"] == dict(earlier=65, later=0, undelivered=20)
 
+    def test_steps_of_one_site_change_are_shown_once(self):
+        """Cartridge 9:00, tubing 9:45, cannula 10:30: one change by record 0009."""
+        def steps(*rows):
+            return pd.DataFrame([dict(pump_serial="S", timestamp=at(f"2026-01-05 {t}"), event_type="site_change",
+                                      event_subtype=s, forced_by_alarm=f) for t, s, f in rows])
+        one = steps(("09:00", "cartridge", False), ("09:45", "tubing", False), ("10:30", "cannula", False))
+        assert self.day(events=one)["changes"] == [dict(minute=540.0, kind="site")]
+        table = pd.DataFrame([dict(pump_serial="S", started_at=at("2026-01-05 08:00"), steps="cartridge,tubing",
+                                   kind="cartridge_and_tubing", forced_by_alarm=False)])
+        assert self.day(events=one, site_changes=table)["changes"] == [dict(minute=480.0, kind="refill")]
+        forced = steps(("09:00", "cartridge", True))
+        assert self.day(events=forced)["changes"] == [dict(minute=540.0, kind="refill_after_shutdown")]
+
+    def test_a_suspension_ends_when_a_new_pump_delivers(self):
+        """The old pump is stopped at 1:00 and resumed at 5:00; the new one delivers from 2:00."""
+        old = rates(("2026-01-05 00:55", 1.0)).assign(pump_serial="A")
+        new = rates(*[(f"2026-01-05 {h:02d}:{m:02d}", 0.8) for h in range(2, 6) for m in range(0, 60, 10)]).assign(pump_serial="B")
+        stop = self.suspension("2026-01-05 01:00", "2026-01-05 05:00", pump_serial="A")
+        day = self.day(basal=pd.concat([old, new], ignore_index=True), suspension=stop)
+        assert [(s["from"], s["to"]) for s in day["suspensions"]] == [(60.0, 120.0)]
+
     def test_empty_input_and_bad_origin_are_refused(self):
         with pytest.raises(ValueError, match="no CGM readings"):
             build_bundle(dict(cgm=pd.DataFrame()), config=CONFIG, origin="synthetic")
