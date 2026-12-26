@@ -10,6 +10,7 @@ interval comes from resampling whole sets. See record 0306.
 from __future__ import annotations
 
 import warnings
+from itertools import pairwise
 
 import numpy as np
 import pandas as pd
@@ -27,7 +28,7 @@ def wear_day_table(g: pd.DataFrame, changes: pd.DatetimeIndex, timezone: str, mi
     bg = g["bg"].where(~g["suspect"])
     block = np.asarray(g.index.tz_convert(timezone).hour // block_hours)
     rows = {}
-    for a, b in zip(changes[:-1], changes[1:]):
+    for a, b in pairwise(changes):
         length = (b - a) / pd.Timedelta(days=1)
         if not min_days <= length <= max_days:
             continue

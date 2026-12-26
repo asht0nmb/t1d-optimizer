@@ -48,8 +48,8 @@ def add_physiology(grid: pd.DataFrame, settings: pd.DataFrame, cfg: ForecastConf
     g = grid.copy()
     g["isf"], g["carb_ratio"] = settings["isf"], settings["carb_ratio"]
     dose = (g["bolus"] + g["net_basal_u"]).to_numpy()
-    left_i = lambda m: iob_fraction(m, cfg)  # noqa: E731
-    left_c = lambda m: carb_fraction_left(m, cfg)  # noqa: E731
+    left_i = lambda m: iob_fraction(m, cfg)
+    left_c = lambda m: carb_fraction_left(m, cfg)
     g["iob"] = remaining(dose, left_i)
     g["cob"] = remaining(g["carbs"].to_numpy(), left_c)
     used = np.concatenate([[0.0], g["iob"].to_numpy()[:-1]]) + dose - g["iob"].to_numpy()

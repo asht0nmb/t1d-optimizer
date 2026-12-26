@@ -12,8 +12,9 @@ CFG = ForecastConfig()
 
 
 def rows(**over):
-    base = dict(timestamp=pd.Timestamp("2026-01-01 12:00", tz="UTC"), bolus_source="user",
-                carbs_g=42, food_insulin=10.0, correction_insulin=2.0, bg_mgdl=210, iob=0.0)
+    base = {"timestamp": pd.Timestamp("2026-01-01 12:00", tz="UTC"), "bolus_source": "user",
+            "carbs_g": 42, "food_insulin": 10.0, "correction_insulin": 2.0, "bg_mgdl": 210,
+            "iob": 0.0}
     base.update(over)
     return pd.DataFrame([base])
 
