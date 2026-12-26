@@ -28,8 +28,15 @@ A second agent reviewed the first version and found 15 problems. The most seriou
 
 Display rules are in `docs/decisions/0500-review-bundle-display-rules.md`, marked proposed.
 
+## Tried on the owner's data
+
+The export ran on the owner's computer, from a temporary copy that was deleted afterwards. It finished without errors for 28 days, 90 days and an older period, and no pump serial appeared in the files. It turned up two things, both fixed:
+
+- The data on that computer is in format 3 and the code expects 5, so carb ratio and correction factor were blank with no explanation. Every page now says so at the top, and so does the command.
+- The longest period was never compared with the one before it, because only the days on show were passed to the metrics. The metrics now get the earlier period too.
+
 ## Not verified
 
-- Ten tests fail on the integration branch this one builds on, and the same ten fail here. Three need the `lightgbm` package and seven belong to label changes in progress.
-- The export has not been run on real pump data, which was not reachable from the build machine.
+- The two fixes above were tested on synthetic tables, not on the owner's data again.
+- The export was checked for errors and counts. Nobody has compared its values with t:connect, and the pages have not been opened on real data.
 - The earlier Supabase pages were not opened with a real login after the restyle.

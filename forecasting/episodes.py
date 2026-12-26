@@ -18,9 +18,9 @@ from forecasting.config import PatternConfig
 from forecasting.evaluate import episodes as _runs
 
 
-def excess_unexplained(g: pd.DataFrame) -> pd.Series:
-    """Unexplained change per step above its trailing 24-hour median."""
-    u = g["unexplained"]
+def excess_unexplained(g: pd.DataFrame, column: str = "unexplained") -> pd.Series:
+    """Per-step change in ``column`` above its trailing 24-hour median."""
+    u = g[column]
     return u - u.rolling(288, min_periods=144).median()
 
 

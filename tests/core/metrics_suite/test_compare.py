@@ -57,6 +57,8 @@ def test_identical_steady_periods_show_no_change():
     row = c.changes["time_in_range"]
     assert row.change == 0 and row.verdict == "within_usual_variation"
     assert row.large_enough_to_matter is False
+    # no variation seen is not proof of none, so there is no interval
+    assert row.low is None and row.high is None
 
 
 def test_steady_periods_that_differ_are_withheld():

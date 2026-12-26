@@ -26,6 +26,8 @@ Dropping everything outside 40 to 400, which the decision template uses as its e
 
 Metrics that compare readings a fixed time apart also need an even 5-minute grid. Grid values are linear interpolation between neighbouring readings when those are at most 15 minutes apart (2.5 minutes of clock jitter allowed). Longer gaps stay empty.
 
+The pump's clock is set by hand, so it can jump. Once every reading in a window has `timestamp_utc`, that true time is used for duplicates, gaps, episodes and every metric based on elapsed time. The day and the time of day always come from `timestamp`, the clock shown on the pump. If any reading lacks `timestamp_utc`, `timestamp` is used for both. Meals use true time only when requests and CGM both have it.
+
 Every removal and clip is counted and returned as data quality.
 
 ## Known-answer tests
@@ -37,6 +39,8 @@ Every removal and clip is counted and returned as data quality.
 | backfilled 90 at 12:00:00, live 100 at 12:00:30 | one reading, 100 | live wins |
 | 100 at 12:00, 130 at 12:15 | grid 100, 110, 120, 130 | 15-minute gap is filled |
 | 100 at 12:00, 160 at 12:30 | grid 100, empty x5, 160 | 30-minute gap is not |
+| steady climb of 6 mg/dL per hour, pump clock set back 1 hour at 13:00 | no duplicates dropped, MAG 6.0 | the repeated hour is real data |
+| 60 mg/dL for an hour, pump clock showing 02:00 while home time is 10:00 | one night low | time of day is the wearer's |
 
 ## Alternatives considered
 

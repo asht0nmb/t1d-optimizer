@@ -89,7 +89,7 @@ def raw_frames() -> dict[str, pd.DataFrame]:
         "timestamp": [ts_alarm, ts_alarm + pd.Timedelta(minutes=5)],
         "category": ["alarm", "alarm"],
         "action": ["activated", "activated"],
-        "alarm_id": [1, 1],
+        "alarm_id": [12, 12],
         "alarm_name": ["BatteryShutdownAlarm", "BatteryShutdownAlarm"],
         "param1": [None, None],
         "param2": [None, None],

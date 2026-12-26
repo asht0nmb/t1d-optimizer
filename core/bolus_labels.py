@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-__all__ = ["BOLUS_LABEL_COLUMNS", "add_bolus_labels", "dose_breakdown", "is_meal", "is_correction_only"]
+__all__ = ["BOLUS_LABEL_COLUMNS", "add_bolus_labels", "dose_breakdown", "is_meal"]
 
 BOLUS_LABEL_COLUMNS = [
     "is_auto", "has_meal", "has_correction", "is_override",
@@ -31,16 +31,6 @@ def _num(df: pd.DataFrame, col: str) -> pd.Series:
 def is_meal(requests: pd.DataFrame) -> pd.Series:
     """True where carbs were entered, whoever or whatever sized the dose."""
     return _num(requests, "carbs_g").fillna(0) > 0
-
-
-def is_correction_only(requests: pd.DataFrame, *, auto: bool) -> pd.Series:
-    """True where insulin was requested without carbs, by the pump or the user."""
-    is_auto = requests["bolus_source"] == "auto"
-    corr = _num(requests, "correction_insulin").fillna(0) > 0
-    raised = _num(requests, "total_requested").fillna(0) > 0
-    # A user can also dose with no carbs by overriding a calculator zero.
-    dosed = corr | (raised & (requests["bolus_source"] == "override"))
-    return ~is_meal(requests) & (is_auto if auto else ~is_auto & dosed)
 
 
 def add_bolus_labels(requests: pd.DataFrame) -> pd.DataFrame:

@@ -10,7 +10,6 @@ import pytest
 from core.detection.meal_rise import MealRiseDetection
 from detection.config import MealRiseCalibrationConfig, get_config
 from detection.calibration.meal_rise_scoring import (
-    FOOD_CARRYING,
     LABEL_LATE,
     LABEL_PRE,
     LABEL_UNCOVERED,

@@ -14,7 +14,9 @@ from core.metrics.agp import agp_profile
 from core.metrics.episodes import find_episodes
 from core.metrics.insulin import daily_insulin
 from core.metrics.meals import meal_table
-from core.metrics.preprocess import GRID_MINUTES, clean_cgm, segments, to_grid
+from core.metrics.preprocess import (
+    GRID_MINUTES, clean_cgm, segments, to_grid, true_bounds, wall_clock,
+)
 from core.metrics.registry import METRICS
 from core.metrics.report import ReportWindow
 from core.metrics.settings import MetricSettings
@@ -122,22 +124,22 @@ def compute_metric_suite(
         raw_ts = pd.to_datetime(raw["timestamp"], utc=True)
         raw = raw[(raw_ts >= since) & (raw_ts < until)]
     clean, counts = clean_cgm(raw, settings)
-    times, grid = to_grid(clean, since, until, settings)
-    local = clean["ts"].dt.tz_convert(tz)
+    times, grid = to_grid(clean, *true_bounds(clean, since, until), settings)
+    local = clean["wall"].dt.tz_convert(tz)
     bg = clean["bg"].to_numpy(dtype=float)
 
     out = _Values()
     daily = _daily_glucose(clean, local, days, tz)
     good = daily["coverage_pct"] >= settings.day_min_coverage_pct
     _, expected, coverage = windows.active_time(
-        clean.rename(columns={"ts": "timestamp"}), since, until
+        clean.rename(columns={"wall": "timestamp"}), since, until
     )
     days_covered = int((daily["n_readings"] > 0).sum())
     sufficient = windows.meets_sufficiency(days_covered, coverage)
 
     _glucose(out, bg, sufficient, days_covered, coverage)
     _variability(out, bg, grid, daily[good], _values_by_day(bg, local, set(daily.loc[good, "date"])))
-    episodes = find_episodes(times, grid, tz=tz)
+    episodes = find_episodes(wall_clock(times, clean), grid, tz=tz)
     _episodes(out, episodes, int((~np.isnan(grid)).sum()))
 
     insulin = daily_insulin(frames, days=days, tz=tz, settings=settings)
@@ -340,7 +342,7 @@ def _time_blocks(bg: np.ndarray, local: pd.Series) -> pd.DataFrame:
 
 def _agp(clean, local: pd.Series, window: ReportWindow, settings: MetricSettings) -> pd.DataFrame:
     profile = agp_profile(
-        clean.rename(columns={"ts": "timestamp", "bg": "bg_mgdl"}),
+        clean.rename(columns={"wall": "timestamp", "bg": "bg_mgdl"}),
         days=window.days, end_date=window.end_date, tz=window.tz,
         bucket_minutes=_AGP_BIN_MINUTES,
     )

@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from core.metrics import cgm_metrics, risk_indices, variability, windows
-from core.metrics.preprocess import clean_cgm, segments, to_grid
+from core.metrics.preprocess import clean_cgm, segments, to_grid, true_bounds
 from core.metrics.settings import MetricSettings
 
 _MIN_DAYS = 14
@@ -109,11 +109,13 @@ def compute_cgm_report(
 
     # Clean first (docs/decisions/0200) so every number shares one set of readings.
     clean, _ = clean_cgm(_slice_window(cgm, since, until), settings)
-    in_window = clean.rename(columns={"ts": "timestamp", "bg": "bg_mgdl"})
+    in_window = clean.rename(columns={"wall": "timestamp", "bg": "bg_mgdl"})
     _, expected, active_pct = windows.active_time(
         in_window, since, until, expected_interval_min=5
     )
-    _, grid = to_grid(clean, pd.Timestamp(since), pd.Timestamp(until), settings)
+    _, grid = to_grid(
+        clean, *true_bounds(clean, pd.Timestamp(since), pd.Timestamp(until)), settings
+    )
     bg = clean["bg"].to_numpy(dtype=float)
     days_covered = _distinct_local_days(in_window, window.tz)
 

@@ -41,3 +41,20 @@ def test_two_pumps_are_not_duplicates_of_each_other():
     df = _cgm([90, 100], minutes=1)
     df["pump_serial"] = ["P1", "P2"]
     assert len(clean_cgm(df)) == 2
+
+
+def test_repeated_clock_hour_keeps_both_readings() -> None:
+    """The pump clock goes 08:55, then back to 08:01. True time runs on."""
+    utc = pd.to_datetime(
+        ["2026-01-10 16:00", "2026-01-10 16:55", "2026-01-10 17:01"], utc=True
+    )
+    wall = pd.to_datetime(
+        ["2026-01-10 08:00", "2026-01-10 08:55", "2026-01-10 08:01"]
+    ).tz_localize("America/Los_Angeles")
+    df = pd.DataFrame({
+        "timestamp": wall, "timestamp_utc": utc, "bg_mgdl": [110, 120, 130],
+        "pump_serial": "P1",
+    })
+    assert clean_cgm(df)["bg_mgdl"].tolist() == [110, 120, 130]
+    # Without true time the third reading looks like a copy of the first.
+    assert len(clean_cgm(df.drop(columns="timestamp_utc"))) == 2

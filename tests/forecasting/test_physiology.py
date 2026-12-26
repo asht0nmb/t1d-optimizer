@@ -9,7 +9,12 @@ import pytest
 from detection.deviation import DeviationConfig, compute_deviation_frame
 from detection.iob import IobCurveConfig
 from forecasting.config import ForecastConfig
-from forecasting.physiology import add_physiology, carb_fraction_left, iob_fraction, remaining
+from forecasting.physiology import (
+    add_physiology,
+    carb_fraction_left,
+    iob_fraction,
+    remaining,
+)
 
 CFG = ForecastConfig()
 

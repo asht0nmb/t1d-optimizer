@@ -11,7 +11,7 @@ should stay inside the gitignored ``data/`` folder.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -31,7 +31,7 @@ REFERENCE = "trees, CGM only"
 
 def load_frames(root: Path) -> dict[str, pd.DataFrame]:
     store = ParquetStorage(root)
-    since, until = datetime(2000, 1, 1, tzinfo=timezone.utc), datetime(2100, 1, 1, tzinfo=timezone.utc)
+    since, until = datetime(2000, 1, 1, tzinfo=UTC), datetime(2100, 1, 1, tzinfo=UTC)
     return {name: store.read_table(name, since=since, until=until) for name in TABLES}
 
 
