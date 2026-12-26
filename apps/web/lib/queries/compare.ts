@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cleanCgm } from "@/lib/cgm-clean";
 import { dayWindowUtc } from "@/lib/dates";
 import { loadBgTargets } from "@/lib/config";
 import type { CgmPoint, CompareResponse } from "@/lib/types/api";
@@ -12,18 +13,14 @@ async function fetchCgmDay(
   const { since, until } = dayWindowUtc(dateStr, timezone);
   let q = client
     .from("cgm")
-    .select("timestamp, bg_mgdl, backfilled")
+    .select("*") // glucose_status exists only after migration 0004
     .gte("timestamp", since.toISOString())
     .lt("timestamp", until.toISOString())
     .order("timestamp");
   if (pumpSerial) q = q.eq("pump_serial", pumpSerial);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []).map((r) => ({
-    timestamp: r.timestamp as string,
-    bg_mgdl: Number(r.bg_mgdl),
-    backfilled: Boolean(r.backfilled),
-  }));
+  return cleanCgm(data ?? []);
 }
 
 export async function fetchCompare(

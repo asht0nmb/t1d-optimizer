@@ -216,6 +216,69 @@ class TestBundle:
         assert day["boluses"][0]["purpose"] == "unknown"
         assert day["insulin"]["unknown"] == 1.0
 
+    def test_an_interval_ending_just_after_midnight_stays_short(self):
+        cgm = readings("2026-01-05 00:00", 576)
+        cgm = cgm[(cgm["timestamp"] < at("2026-01-05 23:00")) | (cgm["timestamp"] > at("2026-01-06 00:00"))]
+        days = build_bundle(dict(cgm=cgm, suspension=self.suspension("2026-01-05 23:30", "2026-01-06 00:00:30")),
+                            config=CONFIG, days=2, origin="synthetic")["days"]
+        assert [(s["from"], s["to"]) for s in days[1]["suspensions"]] == [(0.0, 0.5)]
+        assert [(g["from"], g["to"]) for g in days[1]["gaps"]] == [(0.0, 5.0)]
+
+    def test_curve_and_meals_follow_the_pump_clock(self):
+        """A pump clock three hours fast must not pull the curve away from the boluses."""
+        stamp = at("2026-01-05 12:00")
+        key = dict(pump_serial="S", bolus_id=1, timestamp=stamp)
+        cgm = readings("2026-01-05 00:00", 288).assign(backfilled=True)
+        cgm.loc[cgm["timestamp"] >= stamp, "bg_mgdl"] = 160
+        tables = dict(bolus=pd.DataFrame([key | dict(insulin_units=2.0)]), requests=pd.DataFrame([key | dict(carbs_g=30)]))
+        plain = build_bundle(dict(cgm=cgm, **tables), config=CONFIG, days=1, origin="synthetic")
+        shifted = cgm.assign(timestamp_utc=cgm["timestamp"] - pd.Timedelta(hours=3))
+        fast = build_bundle(dict(cgm=shifted, **tables), config=CONFIG, days=1, origin="synthetic")
+        assert fast["days"][0]["cgm"] == plain["days"][0]["cgm"]
+        assert all(late for _, _, late in fast["days"][0]["cgm"])
+        assert fast["days"][0]["cgm"][144][:2] == [720.0, 160]
+        assert fast["meals"][0]["trace"][0] == plain["meals"][0]["trace"][0] == [0.0, 160, 0]
+
+    def test_a_clock_set_ahead_is_not_a_gap_in_readings(self):
+        cgm = readings("2026-01-05 00:00", 24)
+        cgm["timestamp_utc"] = cgm["timestamp"]
+        cgm.loc[12:, "timestamp"] += pd.Timedelta(hours=3)
+        day = self.day(cgm=cgm)
+        assert [(g["from"], g["to"], g["cause"]) for g in day["gaps"]][0] == (55.0, 240.0, "clock_change")
+
+    def test_two_pumps_are_counted_and_their_overlap_is_unknown(self):
+        cgm = pd.concat([readings("2026-01-05 00:00", 288).assign(pump_serial=p) for p in "AB"], ignore_index=True)
+        steps = [(f"2026-01-05 {h:02d}:{m:02d}", 1.0) for h in range(24) for m in range(0, 60, 10)]
+        both = pd.concat([rates(*steps).assign(pump_serial=p) for p in "AB"], ignore_index=True)
+        day = self.day(cgm=cgm, basal=both)
+        assert (day["pumps"], day["n"], day["basal"], day["insulin"]["basal"]) == (2, 288, [], None)
+        assert self.day(basal=rates(*steps).assign(pump_serial="SECRET-SERIAL"))["pumps"] == 1
+
+    def test_a_log_that_is_empty_or_stopped_is_unknown_not_zero(self):
+        steps = [(f"2026-01-{d:02d} {h:02d}:{m:02d}", 1.0) for d in (5, 6) for h in range(24) for m in range(0, 60, 10)]
+        key = dict(pump_serial="S", bolus_id=1, timestamp=at("2026-01-05 12:00"))
+        frames = dict(cgm=readings("2026-01-05 00:00", 576), basal=rates(*steps),
+                      bolus=pd.DataFrame([key | dict(insulin_units=2.0)]), requests=pd.DataFrame([key | dict(carbs_g=30)]))
+        got = build_bundle(frames, config=CONFIG, days=2, origin="synthetic")
+        assert [(d["insulin"]["meal"], d["carbs"]) for d in got["days"]] == [(2.0, 30), (None, None)]
+        assert got["windows"][-1]["insulin"]["n_days"] == 1
+        empty = build_bundle(frames | dict(bolus=pd.DataFrame()), config=CONFIG, days=2, origin="synthetic")
+        assert {d["insulin"]["meal"] for d in empty["days"]} == {None}
+
+    @pytest.mark.parametrize("fields,override", [
+        (dict(is_override=False), 0.0), (dict(bolus_category="meal_only"), 0.0), (dict(override_delta=-0.4), -0.4),
+        (dict(is_override=True), None), ({}, None),
+    ])
+    def test_override_is_no_change_only_when_the_request_says_so(self, fields, override):
+        key = dict(pump_serial="S", bolus_id=1, timestamp=at("2026-01-05 00:30"))
+        day = self.day(bolus=pd.DataFrame([key | dict(insulin_units=1.0)]), requests=pd.DataFrame([key | dict(carbs_g=0) | fields]))
+        assert day["boluses"][0]["override"] == override
+
+    def test_short_gaps_are_added_up(self):
+        cgm = readings("2026-01-05 00:00", 288)
+        day = self.day(cgm=cgm[cgm.index % 3 != 1])  # every third reading lost, no gap over 10 minutes
+        assert (day["gaps"], day["short_gaps"]) == ([], 480)
+
     def test_no_identifier_reaches_the_file(self):
         tables = {k: v.assign(pump_serial="SECRET-SERIAL") for k, v in build_tables().items()}
         text = json.dumps(build_bundle(tables, config=CONFIG, origin="personal"))

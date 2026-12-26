@@ -58,18 +58,17 @@ export function FindingsView({ bundle }: { bundle: ReviewBundle }) {
           {doc.data_quality?.notes.map((n) => <p key={n} className="max-w-[70ch]">{n}</p>)}
           {doc.findings.length === 0 ? <Panel title="No repeating patterns"><p>No pattern repeated often enough to report.</p></Panel> : null}
           {doc.findings.map((f) => <FindingCard key={f.id} finding={f} doc={doc} timeZone={bundle.timezone} />)}
-          {doc.not_enough_data.length > 0 ? (
-            <Panel title="Looked for, but not enough data" note="These questions were checked and left unanswered.">
-              <dl className="space-y-3">
-                {doc.not_enough_data.map((x) => (
-                  <div key={x.id}>
-                    <dt className="font-semibold">{sentence(x.id.replace(".", ", "))}</dt>
-                    <dd>{x.reason}</dd>
-                  </div>
-                ))}
-              </dl>
-            </Panel>
-          ) : null}
+          {doc.changes ? <Changes changes={doc.changes} /> : null}
+          <Unreported
+            title="Checked, and not consistent enough to report"
+            note="There were enough days to look, unlike the next list."
+            rows={doc.checked_not_reported ?? []}
+          />
+          <Unreported
+            title="Not enough data to check"
+            note="These could not be judged either way."
+            rows={doc.not_enough_data}
+          />
           <p className="max-w-[70ch] text-muted-foreground">
             {doc.narrative
               ? doc.narrative.author === "template"
@@ -83,6 +82,51 @@ export function FindingsView({ bundle }: { bundle: ReviewBundle }) {
         </>
       )}
     </div>
+  );
+}
+
+function Changes({ changes }: { changes: NonNullable<FindingsDoc["changes"]> }) {
+  const moved = changes.items.filter((c) => c.verdict === "clear" || c.verdict === "possible");
+  const rest = changes.items.filter((c) => !moved.includes(c));
+  return (
+    <Panel title={`Compared with the ${changes.days} days before`} note="A change says that a number moved, not why.">
+      {moved.length > 0 ? (
+        <ul className="max-w-[70ch] space-y-2">{moved.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
+      ) : <p>No clear change in any of the main numbers.</p>}
+      {rest.length > 0 ? (
+        <details className="mt-3">
+          <summary className="cursor-pointer font-semibold outline-none focus-visible:underline">Numbers with no clear difference ({rest.length})</summary>
+          <ul className="mt-2 max-w-[70ch] space-y-2">{rest.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
+        </details>
+      ) : null}
+      {changes.cautions.map((c) => <p key={c} className="mt-3 max-w-[70ch] text-muted-foreground">{c}</p>)}
+    </Panel>
+  );
+}
+
+/** Questions without a finding. One reason shared by several is said once. */
+function Unreported({ title, note, rows }: { title: string; note: string; rows: { id: string; title?: string; reason: string }[] }) {
+  if (rows.length === 0) return null;
+  const name = (r: { id: string; title?: string }) => r.title ?? sentence(r.id.replace(".", ", "));
+  const shared = rows.filter((r) => rows.filter((o) => o.reason === r.reason).length > 1);
+  const own = rows.filter((r) => !shared.includes(r));
+  return (
+    <Panel title={title} note={note}>
+      <dl className="max-w-[70ch] space-y-3">
+        {own.map((r) => (
+          <div key={r.id}>
+            <dt className="font-semibold">{name(r)}</dt>
+            <dd>{r.reason}</dd>
+          </div>
+        ))}
+        {[...new Set(shared.map((r) => r.reason))].map((reason) => (
+          <div key={reason}>
+            <dt className="font-semibold">{shared.filter((r) => r.reason === reason).map((r, i) => (i ? name(r).charAt(0).toLowerCase() + name(r).slice(1) : name(r))).join(", ")}</dt>
+            <dd>{reason}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   );
 }
 

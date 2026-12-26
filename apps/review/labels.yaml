@@ -14,7 +14,7 @@
   field: commanded_rate
   title: Delivered basal
   status: unchecked
-  note: Two calculations exist and disagree. Basal was also counted while the pump was suspended. This dashboard stops counting during recorded suspensions.
+  note: Two calculations existed and disagreed, and basal was counted while the pump was suspended. The totals have not been checked against t:connect.
   update: There is now one calculation, core/insulin_delivery.py, and it leaves out suspensions.
   touches: [basal, tdd]
 - id: basal_rates
@@ -101,4 +101,5 @@
   title: Doubled rows on retired pumps
   status: wrong
   note: The nightly sync fetched the last day of each retired pump again under the wrong timezone, leaving shifted copies.
-  touches: []
+  update: Days on which two pumps logged the same hours are left out of insulin totals, and repeated readings are counted once.
+  touches: [basal, tdd]

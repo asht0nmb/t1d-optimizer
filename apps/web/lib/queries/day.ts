@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { dayWindowUtc } from "@/lib/dates";
 import { loadBgTargets } from "@/lib/config";
 import { computeTirBreakdown } from "@/lib/tir";
+import { cleanCgm } from "@/lib/cgm-clean";
 import { integrateBasalUnits } from "@/lib/basal";
 import type {
   AlarmRow,
@@ -90,11 +91,7 @@ export async function fetchDayView(
     gapsRes.error;
   if (err) throw err;
 
-  const cgm: CgmPoint[] = (cgmRes.data ?? []).map((r) => ({
-    timestamp: r.timestamp as string,
-    bg_mgdl: Number(r.bg_mgdl),
-    backfilled: Boolean(r.backfilled),
-  }));
+  const cgm: CgmPoint[] = cleanCgm(cgmRes.data ?? []);
 
   const bolus: BolusRow[] = (bolusRes.data ?? []).map((r) => ({
     timestamp: r.timestamp as string,
@@ -147,13 +144,11 @@ export async function fetchDayView(
     targets,
   );
   const totalBolus = bolus.reduce((s, b) => s + b.insulin_units, 0);
-  // Integrate by true inter-row duration (last row extends to the day end),
-  // matching detection/features.py::_integrate_basal. basal is ordered by
-  // timestamp and filtered to [since, until).
   const totalBasal = integrateBasalUnits(
-    basal.map((b) => ({
-      timestamp: new Date(b.timestamp),
-      rate: b.commanded_rate,
+    (basalRes.data ?? []).map((b) => ({
+      timestamp: new Date(b.timestamp as string),
+      rate: Number(b.commanded_rate),
+      pump: b.pump_serial as string,
     })),
     until,
   );

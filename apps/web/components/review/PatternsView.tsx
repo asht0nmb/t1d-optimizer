@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { MealsPanel } from "@/components/review/MealsPanel";
 import { Panel, useWidth, WindowPicker } from "@/components/review/parts";
-import { clock, clockTick, dayLabel, fixed, signed, verdictText, windowOf } from "@/lib/review/format";
+import { clock, clockTick, dayLabel, fixed, signed, startingDays, verdictText, windowOf } from "@/lib/review/format";
 import { agpLine, agpRibbon, linear } from "@/lib/review/geometry";
 import type { Change, Metric, ReviewBundle, ReviewWindow } from "@/lib/review/types";
 
@@ -19,7 +19,7 @@ const groups: Record<string, string> = {
 
 export function PatternsView({ bundle }: { bundle: ReviewBundle }) {
   const options = bundle.windows.map((w) => w.days);
-  const [days, setDays] = useState(options[options.length - 1]);
+  const [days, setDays] = useState(startingDays(bundle.windows));
   const w = windowOf(bundle.windows, days);
   const order = [...new Set(w.metrics.map((m) => m.group))];
   return (
@@ -39,7 +39,7 @@ export function PatternsView({ bundle }: { bundle: ReviewBundle }) {
       <MealsPanel bundle={bundle} since={w.start} />
       <Panel
         title="Metrics"
-        note={w.previous ? `Compared with ${dayLabel(w.previous.start)} to ${dayLabel(w.previous.end)}. The range beside each change shows how far off it could be, given how much days differ. A change does not say what caused it.` : w.previous_reason ?? undefined}
+        note={w.previous ? `Compared with ${dayLabel(w.previous.start)} to ${dayLabel(w.previous.end)}. The range beside each change shows how far off it could be, given how much days differ. A change uses only days with enough readings or complete insulin records, so it can differ from the two columns before it. It does not say what caused it.` : w.previous_reason ?? undefined}
       >
         <div className="overflow-x-auto">
           <table className="w-full text-left">
@@ -98,7 +98,7 @@ function MetricRow({ m, before, change, compared }: { m: Metric; before: number 
                 <span className="block whitespace-nowrap text-sm text-muted-foreground">{signed(change.low, m.digits)} to {signed(change.high, m.digits)}</span>
                 <span className="block text-sm text-muted-foreground">{verdictText[change.verdict]}</span>
               </>
-            ) : <span className="text-sm text-muted-foreground">Not compared</span>}
+            ) : <span className="text-sm text-muted-foreground">{change?.verdict && change.change === 0 ? "Same in both periods" : "Not compared"}</span>}
           </td>
         </>
       ) : null}
