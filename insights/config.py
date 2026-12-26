@@ -6,6 +6,11 @@ from dataclasses import dataclass, fields
 from typing import Any
 
 
+# The consensus target range. "Time in range" means exactly this in the metric
+# suite, so it is a definition here and not a setting.
+LOW, HIGH = 70.0, 180.0
+
+
 @dataclass(frozen=True)
 class ModelConfig:
     base_url: str = ""
@@ -18,11 +23,14 @@ class ModelConfig:
 @dataclass(frozen=True)
 class InsightsConfig:
     tz: str
-    low: float
-    high: float
     blocks: dict[str, tuple[int, int]]
     min_block_coverage: float
     min_days: int
+    min_active_share: float
+    clear_p: float
+    clear_low_day_share: float
+    max_insulin_off_minutes: float
+    day_block: int
     min_group: int
     min_high_share: float
     min_low_days: int
@@ -58,8 +66,6 @@ class InsightsConfig:
             raise ValueError(f"insights: unknown keys {sorted(unknown)}")
         return cls(
             tz=app.timezone,
-            low=float(app.bg_targets.low),
-            high=float(app.bg_targets.high),
             blocks=blocks,
             model=model,
             **block,

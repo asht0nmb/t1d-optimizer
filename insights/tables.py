@@ -51,14 +51,15 @@ def load(
     if _SETTING_COLUMNS <= set(settings.columns):
         captured = pd.to_datetime(settings["captured_at"], utc=True).dt.tz_convert(tz)
         settings = settings.assign(captured_at=captured)
-        settings = settings[captured < pd.Timestamp(until)].dropna(subset=list(_SETTING_COLUMNS))
+        settings = settings[captured < pd.Timestamp(until)]
     else:
         settings = pd.DataFrame()
 
     # Requests outside the period give no meals here; the previous meal still counts.
     cgm = _between(raw["cgm"], since, until)
     clean, counts = clean_cgm(cgm, metric_settings)
-    slot = clean["ts"].dt.floor("5min")  # in UTC: local flooring is ambiguous in autumn
+    # The pump's own clock, since patterns are about time of day and meals carry it.
+    slot = clean["wall"].dt.floor("5min")  # in UTC: local flooring is ambiguous in autumn
     glucose = clean["bg"].groupby(slot).median()
     glucose.index = pd.DatetimeIndex(glucose.index).tz_convert(tz)
     return Frames(raw, pd.Timestamp(since), pd.Timestamp(until), glucose, settings, counts)

@@ -42,6 +42,10 @@ class Fact:
 def show(value: float, unit: str) -> str:
     """Format a value for reading. Rounds to whole numbers except for units."""
     if unit == "%":
+        if 0 < value < 0.1:
+            return "under 0.1%"
+        if 99 < value < 100:
+            return "over 99%"
         # Keep small time-below-range values visible: 0.4% must not read as 0%.
         return f"{value:.1f}%" if 0 < abs(value) < 10 else f"{value:.0f}%"
     if unit == "percentage points":

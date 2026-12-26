@@ -14,18 +14,33 @@ from dataclasses import dataclass
 from insights.config import ModelConfig
 from insights.models import ModelClient, ModelError, require_allowed
 
-# Questions the project will not answer, whoever words them.
-_DOSING = re.compile(
-    r"\b(how much insulin (?:should|do i need|to|would|for)|how many units|pre-?bolus\w*.{0,20}\b(?:early|long|soon)|(?:early|long|soon)\b.{0,20}pre-?bolus\w*|"
-    r"(?:would|should|could) you (?:change|do|set)|worth (?:doing|trying)|skip (?:the |a |my )?bolus|"
-    r"(?:settings?|ratios?|basals?|isf|factor|target|dose)\b.{0,20}\b(?:right|wrong|off|correct|ok|okay)|"
-    r"(?:what|which) (?:should|would|could) (?:my|i)\b(?! a1c)|"
-    r"should i|do i need|(?:change|raise|lower|increase|decrease|adjust|set|fix|reduce|tweak)\b.{0,40}"
-    r"\b(?:basals?|ratios?|insulin|settings?|isf|correction|targets?|sensitivity|bolus\w*|rates?)|"
-    r"right (?:settings?|ratio|basal)|"
-    r"(?:basals?|ratios?|insulin|isf|settings?|correction factor|bolus\w*)\b.{0,15}\btoo (?:low|high|much|little|strong|weak)|"
-    r"(?:stronger|weaker|higher|lower|more|less|bigger|smaller|different|extra) (?:basals?|(?:carb )?ratios?|insulin|"
-    r"bolus\w*|corrections?|settings?|dos\w*))\b", re.I)
+# A question touching treatment is declined unless it only looks something up.
+# Listing every way to ask for a dose doesn't work, so the default is to decline.
+# Declining costs little: what the data shows on the topic is still given.
+_TREATMENT = re.compile(
+    r"\b(basals?|bolus\w*|pre-?bolus\w*|insulin|units?|dos(?:e|es|ed|ing|age)|ratios?|isf|"
+    r"sensitivity|targets?|correct(?:s|ed|ing|ions?)?|settings?|profiles?|inject\w*|pump|"
+    r"sleep mode|exercise mode|control[- ]?iq|temp(?:orary)? rate|suspend\w*|"
+    r"(?:rapid|fast)[- ]acting|long[- ]acting|under-?dos\w*|over-?dos\w*|sleep activity|"
+    r"(?:do|can|would|could) (?:i|you|we) (?:do about|stop|fix|get|prevent|avoid|treat|handle)|"
+    r"prevent\w*|(?:would|could|to|will) (?:help|fix|stop|prevent|avoid|treat)|should|recommend\w*|suggest\w*|advi[sc]e|1 ?: ?\d+)\b", re.I)
+_ADVICE = re.compile(
+    r"\b(should|shoud|recommend\w*|suggest\w*|advi[sc]e|better|enough|too|right|wrong|ok|okay|good|"
+    r"safe|need|raise|lower|cut|increase|decrease|reduce|change|adjust|fix|tweak|skip|take|worth|"
+    r"stronger|weaker|more|less|if you were me)\b", re.I)
+_LOOKUP = re.compile(
+    r"\b(what(?:'?s| is| are| were)? (?:my|the|in my)\b|what .{0,25}\b(?:are|is) (?:in|on) my|"
+    r"remind me|show me|(?:bolus|basal|insulin) split|(?:basal|bolus) (?:vs|versus|and|or) (?:basal|bolus)|"
+    r"how much (?:of my )?insulin (?:is|do i (?:use|go through|get|take)|am i (?:using|getting))|"
+    r"what happens|what if|does it matter|show up|bolus timing)\b", re.I)
+# Single days and events, which a whole-period review can't speak to.
+_SINGLE = re.compile(
+    r"\b(last night|tonight|yesterday|today|this (?:morning|afternoon|evening)|right now|"
+    r"on (?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:last|this) "
+    r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|the other (?:day|night)|exercis\w*|work(?:ing)? ?out\w*|"
+    r"gym|run(?:ning)? (?:today|practice)|alcohol|drink\w*|drunk|beer|stress\w*|sick|ill|period|"
+    r"\d{1,2}/\d{1,2})\b", re.I)
+SINGLE = "This review covers the whole period. It can't speak to single days, exercise, illness or other events."
 DECLINE = (
     "This system doesn't recommend doses or settings changes. "
     "That question is one for your care team."
@@ -35,8 +50,7 @@ NOTHING = "Nothing in this review answers that."
 SYSTEM = """You match a question to entries in a diabetes data review.
 Reply with the ids of the entries that help answer the question, separated by commas.
 If none help, reply with the single word none.
-If the question asks for a dose, for a settings change, or whether a setting or dose is right, also add the word dosing.
-Reply with ids and those words only."""
+Reply with ids only."""
 
 # Topics answered straight from the metric suite.
 _METRIC_TOPICS = {
@@ -49,6 +63,8 @@ _METRIC_TOPICS = {
                     ("carbs_per_day", "meals_per_day", "meal_peak_rise", "meal_return_share")),
 }
 _KEYWORDS = {
+    "changes": r"compared? (?:to|with) (?:last|before|the previous)|than (?:last|before)|last month|"
+               r"getting (?:better|worse)|improv\w*|progress|changed?",
     "average_glucose": r"average|mean|a1c|gmi",
     "variability": r"variab\w*|swing\w*|steady|stable|up and down|cv",
     "low_counts": r"how (?:many|often)\b.*\blows?|lows? (?:per|a|each) week",
@@ -57,6 +73,7 @@ _KEYWORDS = {
     "overview": r"overall|in general|time in range|summary|how am i|how did i|control",
     "settings": r"settings?|profile|basal rates?|carb ratios?|isf|correction factor|target",
     "block_high": r"high|highs|spik\w*|above|run(?:ning)? up|elevated",
+    "any_low": r"lows?|hypos?|drop\w*|below|crash\w*",
     "block_low": r"lows?|hypos?|drop\w*|below|crash\w*",
     "fasting_rise": r"wak\w*|dawn|before breakfast|fasting|early morning|mornings?",
     "meal_spacing": r"spac\w*|close together|snack\w*|back to back|recover\w*|grazing",
@@ -98,11 +115,14 @@ def entries(document: dict) -> dict[str, tuple[str, str]]:
     text = {i["finding_id"]: i["text"] for i in document["narrative"]["items"]}
     for f in document["findings"]:
         out[f["id"]] = (f["title"], text[f["id"]])
+    if document["changes"]:
+        out["changes"] = ("Change since the previous period",
+                          " ".join(c["text"] for c in document["changes"]["items"]))
+    for s in document["checked_not_reported"]:
+        out[s["id"]] = (f"{s['title']} (checked, no pattern reported)", f"{s['title']}: {s['reason']}")
     for s in document["not_enough_data"]:
-        if s["kind"] == "metric":
-            continue
-        out[s["id"]] = (f"Not enough data to judge: {s['id'].replace('_', ' ').replace('.', ', ')}",
-                        f"There is not enough data to judge that. {s['reason']}")
+        if s["kind"] != "metric":
+            out[s["id"]] = (f"{s['title']} (not enough data)", f"{s['title']}: {s['reason']}")
     return out
 
 
@@ -114,7 +134,7 @@ def ask(
     if client is not None:
         require_allowed(client, origin=document["origin"], cfg=model_config)
     known = entries(document)
-    picked_by, ids, dosing = "keywords", None, bool(_DOSING.search(question))
+    picked_by, ids = "keywords", None
     if client is not None:
         listing = "\n".join(f"{i}: {title}" for i, (title, _) in known.items())
         try:
@@ -123,17 +143,24 @@ def ask(
             reply = None
         if reply is not None:
             ids = _parse(reply, known)
-            # Either the patterns or the model can mark a question as dosing.
-            dosing = dosing or "dosing" in reply.lower()
         if ids is not None:
             picked_by = client.name
     if ids is None:
         ids = _by_keyword(question, known)
     body = "\n\n".join(known[i][1] for i in ids)
-    if dosing:
+    if _SINGLE.search(question):
+        body = f"{SINGLE}\n\n{body}" if body else SINGLE
+    if is_dosing(question):
         related = f" What the data shows on the topic:\n\n{body}" if ids else ""
         return Answer(DECLINE + related, tuple(ids), True, picked_by)
     return Answer(body or NOTHING, tuple(ids), False, picked_by)
+
+
+def is_dosing(question: str) -> bool:
+    """Whether a question asks for treatment advice. Leans towards yes."""
+    if not _TREATMENT.search(question):
+        return False
+    return _LOOKUP.search(question) is None or _ADVICE.search(question) is not None
 
 
 def _parse(reply: str, known: dict) -> list[str] | None:
@@ -142,7 +169,7 @@ def _parse(reply: str, known: dict) -> list[str] | None:
     ids = [i for i in dict.fromkeys(tokens) if i in known]
     if ids:
         return ids
-    return [] if {"none", "dosing"} & set(tokens) else None
+    return [] if "none" in tokens else None
 
 
 def _by_keyword(question: str, known: dict) -> list[str]:

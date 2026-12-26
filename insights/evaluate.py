@@ -113,7 +113,7 @@ def score_model(client: ModelClient, findings: dict[str, patterns.Candidate], co
 
 def question_document(config: Any) -> dict:
     """A review holding every kind of finding, for the question test."""
-    frames = synthetic.patient("steady", seed=0, end_date=END)
+    frames = synthetic.patient("steady", seed=0, days=56, end_date=END)
     document = build_review(frames, config=config, end_date=END, origin="synthetic").to_dict()
     found = reference_findings(config)
     document["findings"] = [
@@ -122,7 +122,7 @@ def question_document(config: Any) -> dict:
     document["narrative"]["items"] = [
         {"finding_id": c.id, "text": verify.fill(c.summary, c.facts)} for c in found.values()
     ]
-    document["not_enough_data"] = []
+    document["not_enough_data"] = document["checked_not_reported"] = []
     return document
 
 
