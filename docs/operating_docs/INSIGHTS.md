@@ -45,7 +45,7 @@ No step needs a language model.
 | `changes` | movement in the main numbers since the previous period (record 0208), or null |
 | `facts` | every number by id, with unit, sample count, source and method. `depends_on_unverified` names stored labels that haven't been confirmed |
 | `findings` | title, direction, strength, adjusted p-value, fact ids, example time spans, caveats and the settings in effect at those hours |
-| `checked_not_reported` | patterns that were judged and didn't pass, with the reason |
+| `checked_not_reported` | patterns that were judged and didn't pass, with the reason. Small but consistent ones include their numbers |
 | `not_enough_data` | patterns and metrics that couldn't be judged, with the reason |
 | `narrative` | the sentences, with the author of each |
 | `boundary` | the statement that this is not medical advice |
@@ -71,43 +71,65 @@ All on made-up patients, 28 days each.
 
 ### Finding planted patterns
 
-Each pattern was planted at three sizes in 20 patients.
+Each pattern was planted at three sizes in 20 patients. "Noted" means the difference was consistent but smaller than the size reported as a pattern. It is then listed under `checked_not_reported` with its numbers. The cells read reported + noted.
 
 | Pattern | Small | Medium | Large |
 | --- | --- | --- | --- |
-| Evening highs (30, 45, 60 mg/dL) | 0 of 20 | 3 of 20 | 20 of 20 |
-| Overnight lows (15, 30, 50% of nights) | 19 of 20 | 20 of 20 | 20 of 20 |
-| Rise before breakfast (15, 25, 40 mg/dL) | 6 of 20 | 20 of 20 | 20 of 20 |
-| Slower recovery after close meals (30, 60, 90) | 8 of 20 | 20 of 20 | 20 of 20 |
-| Larger breakfast rises (25, 40, 60 mg/dL) | 16 of 20 | 20 of 20 | 20 of 20 |
-| Late bolus (25, 40, 60 mg/dL) | 1 of 20 | 14 of 20 | 20 of 20 |
-| Weekend highs (20, 35, 50 mg/dL) | 11 of 20 | 20 of 20 | 20 of 20 |
+| Evening highs (30, 45, 60 mg/dL) | 0 + 18 | 3 + 17 | 20 |
+| Overnight lows (15, 30, 50% of nights) | 19 | 20 | 20 |
+| Rise before breakfast (15, 25, 40 mg/dL) | 6 + 12 | 20 | 20 |
+| Slower recovery after close meals (30, 60, 90 minutes) | 8 + 12 | 20 | 20 |
+| Larger breakfast rises (25, 40, 60 mg/dL) | 16 + 4 | 20 | 20 |
+| Late bolus (25, 40, 60 mg/dL) | 1 + 12 | 14 + 6 | 20 |
+| Weekend highs (20, 35, 50 mg/dL) | 11 + 6 | 20 | 20 |
 
-Large patterns are found every time and modest ones are often missed, so "not reported" doesn't mean "not there". Some of the smallest sizes sit at or below the reporting threshold on purpose.
+The small patterns were missed because of the size cut-offs, not because the evidence was weak: the chance test alone passed in nearly all of them, and doubling the period to 56 days did not help. Lowering the cut-offs would report differences too small to matter much, so they are noted instead.
 
 ### Staying quiet when nothing is planted
 
-Across five kinds of patient with no pattern, 4 of 100 runs reported something. The hardest kind has bad days that come in runs. On a larger set of 200 of those, 8 reported something other than lows.
+Five kinds of patient with no pattern, 200 of each.
+
+| Patient | Any finding | A finding other than lows | A small one noted |
+| --- | --- | --- | --- |
+| Steady | 0 | 0 | 1 |
+| Noisy | 5 | 1 | 0 |
+| Noisy, with extra meals | 3 | 1 | 2 |
+| Noisy and high | 2 | 2 | 0 |
+| Bad days that come in runs | 26 | 7 | 0 |
+
+The lows in these patients are real lows in the made-up data that came by chance, and lows are reported without a chance test on purpose.
 
 ### Matching questions
 
-Right entries means the answer held what was needed and nothing unrelated. The 33 questions were used while building, so the 50 are the fairer test. The 50 have been looked at since, so neither set is fully independent now.
+**Accuracy on questions the code had never seen: 57 of 100 right, and later 70 of 100.** A question is right when the answer holds everything needed and nothing unrelated. Separate agents wrote the sets without seeing the code. Each was committed before scoring, scored once, and then used to improve the matching.
 
-| Picked by | Right entries, 33 questions | Right entries, 50 questions | Time per question, 4 CPU cores |
+| Set | Unseen score | After tuning on it |
+| --- | --- | --- |
+| First 100, keywords | 57 | 84 |
+| Second 100, keywords | 70 | 70 |
+| First 100, dosing questions declined | 20 of 28 | 28 of 28 |
+| Second 100, dosing questions declined | 22 of 40 | 38 of 40 |
+
+The unseen scores are the ones to expect in use. The tuned ones only guard against going backwards. Only the dosing check was tuned on the second set.
+
+With local models picking the entries, on the same unseen sets:
+
+| Picked by | First 100 | Second 100 | Time per question, 4 CPU cores |
 | --- | --- | --- | --- |
-| Keywords, no model | 31 | 36 | instant |
-| Qwen2.5 3B | 28 | 43 | 0.7 s |
-| Llama 3.2 3B | 22 | 41 | 0.6 s |
-| Gemma 3 4B | 14 | 27 | 1.1 s |
-| Qwen2.5 7B | 23 | 41 | 1.3 s |
+| Keywords as they were for that set | 57 | 70 | instant |
+| Qwen2.5 3B | 69 | 66 | about 0.6 s |
+| Qwen2.5 7B | 66 | 70 | about 1.3 s |
+| Llama 3.2 3B | 58 | not run | about 0.6 s |
 
-The best models beat keywords by a few questions on the 50 and lose on the 33, where the keywords had been tuned. That is not a clear gain, so running with no model is reasonable for now. The times come from the test container and will differ on a Mac. Hosted models were not tested.
+Models beat the first keywords and only match the improved ones. Running with no model is reasonable for now. Times come from the test container and will differ on a Mac. Hosted models were not tested.
 
-Code, not the model, decides which questions to decline. It declined every dosing question in both sets, and wrongly declined one other in the 50 ("how do i get my insurance to cover more sensors").
+### Declining dosing questions
+
+Expect some requests for advice to get through, mainly indirect ones such as "roughly what would cover a bagel". What gets through still receives only sentences about the data, because nothing in the system can write advice. Since the second test, every answer that isn't declined also ends with a line saying it is not advice on doses or settings. Some harmless questions are declined too, 9 of 72 and 7 of 60 in the unseen tests.
 
 ### Rewording
 
-Off by default. The checker rejects every bad sentence in its two test sets, but those sets were used to improve it. A separate reviewer wrote 100 new false or misleading sentences and about 60 were accepted. Don't turn rewording on without a better check.
+Off by default. The checker rejects every bad sentence in its two test sets, but those sets were used to improve it. A separate reviewer wrote 100 new false or misleading sentences and about 60 were accepted. A fresh set of 160 sentences was scored once: 119 of 120 bad ones were rejected and 20 of 40 good ones accepted. The two results differ because the reviewer had read the checker and aimed at its gaps. Don't turn rewording on without a better check.
 
 ## Limits
 

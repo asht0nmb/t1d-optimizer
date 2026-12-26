@@ -25,10 +25,13 @@ from insights.review import build_review
 
 END = dt.date(2026, 6, 28)
 _TESTS = Path(__file__).resolve().parents[1] / "tests" / "insights"
-# Both sentence sets were written by someone who hadn't seen the checker. Each
-# was then used to improve it, so they now guard against regressions.
-SENTENCES = (_TESTS / "blind_sentences.json", _TESTS / "heldout_sentences.json")
-QUESTIONS = (_TESTS / "questions.json", _TESTS / "heldout_questions.json")
+# All but questions.json were written by someone who hadn't seen the code. Each
+# was then used to improve it, so they now guard against regressions. The scores
+# from before that are in docs/operating_docs/INSIGHTS.md.
+SENTENCES = (_TESTS / "blind_sentences.json", _TESTS / "heldout_sentences.json",
+             _TESTS / "fresh_sentences.json")
+QUESTIONS = (_TESTS / "questions.json", _TESTS / "heldout_questions.json",
+             _TESTS / "fresh_questions.json", _TESTS / "fresh_questions_2.json")
 
 
 def _find(args) -> tuple[list[str], list[str]]:
