@@ -14,7 +14,7 @@ const sections: { status: LabelStatus; title: string; note: string }[] = [
 ];
 
 export function DataView({ bundle }: { bundle: ReviewBundle }) {
-  const gaps = bundle.days.flatMap((d) => d.gaps.map((g) => ({ ...g, date: d.date }))).sort((a, b) => b.to - b.from - (a.to - a.from));
+  const gaps = bundle.days.flatMap((d) => d.gaps.filter((g) => g.cause !== "after_data").map((g) => ({ ...g, date: d.date }))).sort((a, b) => b.to - b.from - (a.to - a.from));
   const w = bundle.windows[bundle.windows.length - 1];
   const made = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: bundle.timezone }).format(new Date(bundle.generated_at));
   return (
@@ -113,8 +113,8 @@ function Coverage({ days }: { days: ReviewDay[] }) {
               <text x="0" y={y + 12} className="axis-label">{dayLabel(d.date, "weekday")}</text>
               <rect x={LEFT} y={y + 2} width={width - LEFT - RIGHT} height={ROW - 5} fill="var(--c-in)" />
               {late.map(([a, b]) => <rect key={a} x={x(a)} y={y + 2} width={Math.max(2, x(b) - x(a))} height={ROW - 5} fill="var(--c-trace)" />)}
-              {d.gaps.map((g) => (
-                <g key={g.from}>
+              {d.gaps.map((g, i) => (
+                <g key={i}>
                   <rect x={x(g.from)} y={y + 1} width={Math.max(2, x(g.to) - x(g.from))} height={ROW - 3} fill="hsl(var(--card))" />
                   <rect x={x(g.from)} y={y + 2} width={Math.max(2, x(g.to) - x(g.from))} height={ROW - 5} fill={hatch.fill} />
                 </g>

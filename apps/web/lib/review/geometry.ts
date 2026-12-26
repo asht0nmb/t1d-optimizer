@@ -15,7 +15,9 @@ export function segments(cgm: Reading[], limit = JOIN_LIMIT_MIN): Reading[][] {
   const out: Reading[][] = [];
   for (const r of cgm) {
     const current = out[out.length - 1];
-    if (current && r[0] - current[current.length - 1][0] <= limit) current.push(r);
+    const step = current ? r[0] - current[current.length - 1][0] : 0;
+    // The clock steps back once a year, and a line must not follow it.
+    if (current && step >= 0 && step <= limit) current.push(r);
     else out.push([r]);
   }
   return out;
@@ -112,8 +114,7 @@ export function readingAt(cgm: Reading[], minute: number, limit = 6): Reading | 
 export function rateAt(steps: BasalStep[], minute: number): BasalStep | null {
   let current: BasalStep | null = null;
   for (const s of steps) {
-    if (s[0] > minute) break;
-    current = s;
+    if (s[0] <= minute) current = s;
   }
   return current;
 }

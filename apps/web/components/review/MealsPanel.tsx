@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Panel, useWidth } from "@/components/review/parts";
 import { clock, dayLabel } from "@/lib/review/format";
 import { linear, linePath, segments } from "@/lib/review/geometry";
-import type { Meal, Reading, ReviewBundle } from "@/lib/review/types";
+import type { Meal, ReviewBundle } from "@/lib/review/types";
 import { cn } from "@/lib/utils";
 
 const times = [
@@ -15,15 +15,6 @@ const times = [
   { id: "late", name: "After 9 pm", from: 1260, to: 1440 },
 ];
 
-/** Readings after a meal, on a clock that starts at the meal. */
-export function afterMeal(bundle: ReviewBundle, meal: Meal): Reading[] {
-  const i = bundle.days.findIndex((d) => d.date === meal.date);
-  if (i < 0) return [];
-  const shifted = (day: number, offset: number): Reading[] =>
-    (bundle.days[day]?.cgm ?? []).map((r) => [r[0] + offset - meal.minute, r[1], r[2]]);
-  return [...shifted(i, 0), ...shifted(i + 1, 1440)].filter((r) => r[0] >= -5 && r[0] <= bundle.meal_window);
-}
-
 export function MealsPanel({ bundle, since }: { bundle: ReviewBundle; since: string }) {
   const [time, setTime] = useState(times[0].id);
   const [hover, setHover] = useState<number | null>(null);
@@ -31,10 +22,7 @@ export function MealsPanel({ bundle, since }: { bundle: ReviewBundle; since: str
   const router = useRouter();
   const span = times.find((t) => t.id === time)!;
   const rows = useMemo(
-    () =>
-      bundle.meals
-        .filter((m) => m.date >= since && m.minute >= span.from && m.minute < span.to)
-        .map((meal) => ({ meal, trace: afterMeal(bundle, meal) })),
+    () => bundle.meals.filter((m) => m.date >= since && m.minute >= span.from && m.minute < span.to),
     [bundle, since, span],
   );
   const H = 300, LEFT = 44, BOTTOM = 28;
@@ -68,7 +56,7 @@ export function MealsPanel({ bundle, since }: { bundle: ReviewBundle; since: str
       <div ref={ref}>
         <p className="figure-row mb-1 min-h-6 text-muted-foreground">
           {active ? (
-            <><strong className="text-foreground">{dayLabel(active.meal.date, "weekday")}, {clock(active.meal.minute)}</strong>: {active.meal.carbs} g{active.meal.units === null ? "" : `, ${active.meal.units.toFixed(1)} units`}{active.meal.start !== null && active.meal.rise !== null ? `, from ${active.meal.start} ${active.meal.rise >= 0 ? "up" : "down"} ${Math.abs(active.meal.rise)} mg/dL at the peak` : ""}{active.meal.next_meal ? ". Another meal followed inside this time" : ""}</>
+            <><strong className="text-foreground">{dayLabel(active.date, "weekday")}, {clock(active.minute)}</strong>: {active.carbs} g{active.units === null ? "" : `, ${active.units.toFixed(1)} units`}{active.start !== null && active.rise !== null ? `, from ${active.start} ${active.rise >= 0 ? "up" : "down"} ${Math.abs(active.rise)} mg/dL at the peak` : ""}{active.next_meal ? ". Another meal followed inside this time" : ""}</>
           ) : rows.length === 0 ? "No meals with enough readings at this time of day." : `${rows.length} meals. Point at a line to read it, or select it to open that day.`}
         </p>
         <svg width={width} height={H} role="img" aria-label={`Glucose after ${rows.length} meals eaten ${span.name.toLowerCase()}. The same meals are listed in the table below.`} onPointerLeave={() => setHover(null)}>
@@ -82,8 +70,8 @@ export function MealsPanel({ bundle, since }: { bundle: ReviewBundle; since: str
           {Array.from({ length: bundle.meal_window / 60 + 1 }, (_, h) => (
             <text key={h} x={x(h * 60)} y={H - 8} textAnchor={h === 0 ? "start" : h * 60 === bundle.meal_window ? "end" : "middle"} className="axis-label">{h === 0 ? "meal" : `${h} h`}</text>
           ))}
-          {rows.map(({ meal, trace }, i) => {
-            const d = segments(trace).map((s) => linePath(s, x, y)).join("");
+          {rows.map((meal, i) => {
+            const d = segments(meal.trace).map((s) => linePath(s, x, y)).join("");
             return (
               <g key={`${meal.date}${meal.minute}`} onPointerEnter={() => setHover(i)} onClick={() => open(meal)} className="cursor-pointer">
                 <path d={d} fill="none" stroke="transparent" strokeWidth="12" />
@@ -100,7 +88,7 @@ export function MealsPanel({ bundle, since }: { bundle: ReviewBundle; since: str
               <table className="figure-row w-full min-w-[560px] max-w-3xl text-right">
                 <thead><tr className="border-b border-border">{["Meal", "Carbs", "Bolus", "Start", "Rise", "To peak"].map((h, i) => <th key={h} className={`py-1 pr-3 font-semibold ${i ? "" : "text-left"}`}>{h}</th>)}</tr></thead>
                 <tbody>
-                  {rows.map(({ meal: m }) => (
+                  {rows.map((m) => (
                     <tr key={`${m.date}${m.minute}`} className="border-b border-border">
                       <td className="py-1 pr-3 text-left"><button type="button" className="underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => open(m)}>{dayLabel(m.date, "weekday")}, {clock(m.minute)}</button></td>
                       <td className="py-1 pr-3">{m.carbs} g</td>

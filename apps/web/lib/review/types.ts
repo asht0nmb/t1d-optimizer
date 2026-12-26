@@ -6,7 +6,7 @@
 export type BandKey = "tbr2" | "tbr1" | "tir" | "tar1" | "tar2";
 export type Bands = Record<BandKey, number>;
 export type Purpose = "meal" | "correction" | "automatic" | "unknown";
-export type GapCause = "no_signal" | "pump_off" | "sensor_change";
+export type GapCause = "no_signal" | "pump_off" | "sensor_change" | "unexplained" | "after_data";
 
 export interface Span {
   from: number;
@@ -51,8 +51,11 @@ export interface ReviewDay {
   suspensions: Suspension[];
   boluses: Bolus[];
   basal: BasalStep[];
-  insulin: { basal: number | null } & Record<Purpose, number>;
-  carbs: number;
+  /** Null means the pump recorded nothing that day, which is not zero. */
+  insulin: Record<Purpose | "basal", number | null>;
+  carbs: number | null;
+  /** Pumps that recorded readings this day. Two can count data twice. */
+  pumps: number;
   alarms: { minute: number; name: string; category: string }[];
   changes: { minute: number; kind: string }[];
 }
@@ -95,6 +98,16 @@ export interface Meal {
   to_peak: number | null;
   to_range: number | null;
   next_meal: boolean;
+  /** Minutes since the meal, not minutes of the day. */
+  trace: Reading[];
+}
+
+export interface Change {
+  change: number | null;
+  low: number | null;
+  high: number | null;
+  verdict: "clear" | "possible" | "within_usual_variation" | null;
+  reason: string | null;
 }
 
 export interface ReviewWindow {
@@ -115,7 +128,11 @@ export interface ReviewWindow {
     bands: Bands | null;
     coverage_pct: number;
     metrics: Record<string, number | null>;
+    changes: Record<string, Change>;
+    cautions: string[];
   } | null;
+  /** Why there is no comparison, when there is none. */
+  previous_reason: string | null;
 }
 
 export interface Fact {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BandBar, HatchDefs, LabelNote, Panel, Swatch, useHatch, useWidth } from "@/components/review/parts";
-import { alarmName, clock, clockTick, dayLabel, duration, gapName, neighbours, pct, purposeName } from "@/lib/review/format";
+import { alarmName, clock, clockTick, dayLabel, dayTotal, duration, gapName, neighbours, pct, purposeName } from "@/lib/review/format";
 import { areaTo, linear, linePath, rateAt, readingAt, segments, stepPath } from "@/lib/review/geometry";
 import type { Bolus, ReviewBundle, ReviewDay, Span } from "@/lib/review/types";
 
@@ -39,8 +39,7 @@ export function DayView({ bundle, date, mark }: { bundle: ReviewBundle; date: st
   const { previous, next } = neighbours(bundle.days, date);
   const other = bundle.days.find((d) => d.date === compare) ?? null;
   const step = "rounded-md border border-input bg-card px-3 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
-  const total = day.insulin.basal === null ? null
-    : day.insulin.basal + day.insulin.meal + day.insulin.correction + day.insulin.automatic + day.insulin.unknown;
+  const total = dayTotal(day);
 
   return (
     <div className="space-y-6">
@@ -103,14 +102,15 @@ export function DayView({ bundle, date, mark }: { bundle: ReviewBundle; date: st
             <BandBar bands={day.bands} />
             <dl className="mt-4 space-y-2">
               <Row name="Mean glucose" value={day.mean === null ? "No readings" : `${day.mean} mg/dL`} />
-              <Row name="Carbs entered" value={`${day.carbs} g`} />
+              <Row name="Carbs entered" value={day.carbs === null ? "Not known" : `${day.carbs} g`} />
               <Row name={<>Basal <LabelNote figure="basal" labels={bundle.labels} /></>} value={units(day.insulin.basal)} />
               <Row name="Meal boluses" value={units(day.insulin.meal)} />
               <Row name="Automatic corrections" value={units(day.insulin.automatic)} />
-              {day.insulin.correction > 0 ? <Row name="Manual corrections" value={units(day.insulin.correction)} /> : null}
-              {day.insulin.unknown > 0 ? <Row name="No request on record" value={units(day.insulin.unknown)} /> : null}
-              <Row name="All insulin" value={units(total)} strong />
+              {(day.insulin.correction ?? 0) > 0 ? <Row name="Manual corrections" value={units(day.insulin.correction)} /> : null}
+              {(day.insulin.unknown ?? 0) > 0 ? <Row name="Purpose not recorded" value={units(day.insulin.unknown)} /> : null}
+              <Row name={<>All insulin <LabelNote figure="tdd" labels={bundle.labels} /></>} value={units(total)} strong />
             </dl>
+            {day.pumps > 1 ? <p className="mt-3 text-muted-foreground">Two pumps recorded on this day, so readings and insulin may be counted twice.</p> : null}
           </Panel>
           <Events day={day} bundle={bundle} />
         </aside>
@@ -159,7 +159,6 @@ function DayChart({
   const yr = linear(0, maxRate * 1.1, basalTop + BASAL, basalTop);
   const segs = useMemo(() => segments(day.cgm), [day.cgm]);
   const ghost = useMemo(() => (other ? segments(other.cgm) : []), [other]);
-  const lastKnown = day.basal.length ? 1440 : 0;
   const id = hatch.id;
 
   const reading = minute === null ? null : readingAt(day.cgm, minute);
@@ -231,10 +230,10 @@ function DayChart({
           </g>
         ))}
 
-        {day.gaps.map((g) => {
+        {day.gaps.map((g, i) => {
           const w = Math.max(3, x(g.to) - x(g.from));
           return (
-            <g key={g.from}>
+            <g key={`g${i}`}>
               <rect x={x(g.from)} y="8" width={w} height={G - 8} fill={hatch.fill} opacity="0.7" />
               {w > 84 ? (
                 <text x={x(g.from) + w / 2} y={y(125)} textAnchor="middle" className="chart-note" fontWeight="700" stroke="hsl(var(--card))" strokeWidth="6" paintOrder="stroke">
@@ -256,8 +255,8 @@ function DayChart({
             <path d={linePath(s, x, y)} fill="none" stroke="var(--c-trace)" strokeWidth="2" strokeLinejoin="round" />
           </g>
         ))}
-        {day.cgm.filter((r) => r[2]).map((r) => (
-          <circle key={r[0]} cx={x(r[0])} cy={y(r[1])} r="2.6" fill="hsl(var(--card))" stroke="var(--c-trace)" strokeWidth="1.3" />
+        {day.cgm.filter((r) => r[2]).map((r, i) => (
+          <circle key={i} cx={x(r[0])} cy={y(r[1])} r="2.6" fill="hsl(var(--card))" stroke="var(--c-trace)" strokeWidth="1.3" />
         ))}
 
         {day.changes.map((c) => (
@@ -296,12 +295,12 @@ function DayChart({
         ))}
 
         <text x={LEFT - 8} y={basalTop + 12} textAnchor="end" className="axis-label">units/h</text>
-        <path d={stepPath(day.basal, 1, lastKnown, x, yr, true)} fill="var(--c-basal)" />
-        <path d={stepPath(day.basal, 2, lastKnown, x, yr)} fill="none" stroke="hsl(var(--foreground))" strokeWidth="1.5" strokeDasharray="4 3" />
-        {day.suspensions.map((s) => {
+        <path d={stepPath(day.basal, 1, 1440, x, yr, true)} fill="var(--c-basal)" />
+        <path d={stepPath(day.basal, 2, 1440, x, yr)} fill="none" stroke="hsl(var(--foreground))" strokeWidth="1.5" strokeDasharray="4 3" />
+        {day.suspensions.map((s, i) => {
           const w = Math.max(3, x(s.to) - x(s.from));
           return (
-            <g key={s.from}>
+            <g key={`s${i}`}>
               <rect x={x(s.from)} y={basalTop} width={w} height={BASAL} fill="hsl(var(--card))" />
               <rect x={x(s.from)} y={basalTop} width={w} height={BASAL} fill={hatch.fill} />
               {w > 90 ? <text x={x(s.from) + w / 2} y={basalTop + BASAL / 2 + 5} textAnchor="middle" className="chart-note" fontWeight="700" stroke="hsl(var(--card))" strokeWidth="6" paintOrder="stroke">Suspended</text> : null}
@@ -384,16 +383,16 @@ function Events({ day, bundle }: { day: ReviewDay; bundle: ReviewBundle }) {
   const rows = [
     ...day.alarms.map((a) => ({ minute: a.minute, text: alarmName(a.name) })),
     ...day.changes.map((c) => ({ minute: c.minute, text: "Site change" })),
-    ...day.gaps.map((g) => ({ minute: g.from, text: `No readings for ${duration(g.to - g.from)} (${gapName[g.cause].toLowerCase()})` })),
+    ...day.gaps.map((g) => ({ minute: g.from, text: g.cause === "after_data" ? "The data ends here" : `No readings for ${duration(g.to - g.from)} (${gapName[g.cause].toLowerCase()})` })),
     ...day.suspensions.map((s) => ({
       minute: s.from,
       text: s.open
-        ? "Insulin suspended, no resume on record"
+        ? `Insulin suspended for about ${duration(s.to - s.from)}, with no resume on record`
         : `Insulin suspended for ${duration(s.to - s.from)}${s.alarm ? ` (${alarmName(s.alarm).toLowerCase()})` : s.reason === "user" ? " by the user" : ""}`,
     })),
   ].sort((a, b) => a.minute - b.minute);
   return (
-    <Panel title="Events" note={<LabelNote figure="alarms" labels={bundle.labels} />}>
+    <Panel title="Events" note={<LabelNote figure={["alarms", "suspensions"]} labels={bundle.labels} />}>
       {rows.length === 0 ? <p>No alarms, gaps, suspensions or site changes.</p> : (
         <ol className="space-y-2">
           {rows.map((r, i) => (
@@ -422,8 +421,8 @@ function Readings({ day }: { day: ReviewDay }) {
             </tr>
           </thead>
           <tbody>
-            {day.cgm.map((r) => (
-              <tr key={r[0]} className="border-b border-border">
+            {day.cgm.map((r, i) => (
+              <tr key={i} className="border-b border-border">
                 <td className="py-1 pr-4">{clock(r[0])}</td>
                 <td className="py-1 pr-4 text-right">{r[1]}</td>
                 <td className="py-1">{r[2] ? "Late" : "On time"}</td>

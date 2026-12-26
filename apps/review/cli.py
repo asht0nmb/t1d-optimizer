@@ -36,7 +36,9 @@ def _findings(source: Any, config: Any, end_date: dt.date, days: int, origin: st
     """Findings from the insights package, or None when it isn't installed."""
     try:
         from insights.review import build_review
-    except ModuleNotFoundError:
+    except ModuleNotFoundError as error:
+        if (error.name or "").split(".")[0] != "insights":
+            raise
         return None
     return build_review(source, config=config, end_date=end_date, days=days, origin=origin).to_dict()
 
@@ -93,6 +95,9 @@ def _serve(env: dict[str, str], port: int) -> int:
         "NEXT_TELEMETRY_DISABLED": "1",
         **os.environ,
         **env,
+        # A .env.local pulled from Vercel would otherwise look like a deployment.
+        "VERCEL": "",
+        "VERCEL_ENV": "",
     }
     with socket.socket() as probe:
         if probe.connect_ex(("127.0.0.1", port)) == 0:

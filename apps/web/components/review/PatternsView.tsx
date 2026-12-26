@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import { MealsPanel } from "@/components/review/MealsPanel";
 import { Panel, useWidth, WindowPicker } from "@/components/review/parts";
-import { clock, clockTick, dayLabel, fixed, windowOf } from "@/lib/review/format";
+import { clock, clockTick, dayLabel, fixed, signed, verdictText, windowOf } from "@/lib/review/format";
 import { agpLine, agpRibbon, linear } from "@/lib/review/geometry";
-import type { Metric, ReviewBundle, ReviewWindow } from "@/lib/review/types";
+import type { Change, Metric, ReviewBundle, ReviewWindow } from "@/lib/review/types";
 
 const groups: Record<string, string> = {
   ranges: "Time in ranges",
@@ -39,7 +39,7 @@ export function PatternsView({ bundle }: { bundle: ReviewBundle }) {
       <MealsPanel bundle={bundle} since={w.start} />
       <Panel
         title="Metrics"
-        note={w.previous ? `Compared with ${dayLabel(w.previous.start)} to ${dayLabel(w.previous.end)}. A difference is a description, not a sign that anything caused it.` : "There is no earlier period in this review to compare with."}
+        note={w.previous ? `Compared with ${dayLabel(w.previous.start)} to ${dayLabel(w.previous.end)}. The range beside each change shows how far off it could be, given how much days differ. A change does not say what caused it.` : w.previous_reason ?? undefined}
       >
         <div className="overflow-x-auto">
           <table className="w-full text-left">
@@ -47,24 +47,25 @@ export function PatternsView({ bundle }: { bundle: ReviewBundle }) {
               <tr className="border-b border-border">
                 <th className="w-1/4 py-2 pr-4 font-normal">Metric</th>
                 <th className="py-2 pr-4 text-right font-normal">This period</th>
-                {w.previous ? <th className="py-2 pr-6 text-right font-normal">Before</th> : null}
+                {w.previous ? <><th className="hidden py-2 pr-4 text-right font-normal sm:table-cell">Before</th><th className="py-2 pr-6 text-right font-normal">Change</th></> : null}
                 <th className="hidden w-1/2 py-2 font-normal md:table-cell">What it means</th>
               </tr>
             </thead>
             {order.map((g) => (
               <tbody key={g}>
-                <tr><th colSpan={4} scope="rowgroup" className="pb-1 pt-5 text-lg font-semibold">{groups[g] ?? g}</th></tr>
-                {w.metrics.filter((m) => m.group === g).map((m) => <MetricRow key={m.id} m={m} before={w.previous?.metrics[m.id] ?? null} compared={w.previous !== null} />)}
+                <tr><th colSpan={5} scope="rowgroup" className="pb-1 pt-5 text-lg font-semibold">{groups[g] ?? g}</th></tr>
+                {w.metrics.filter((m) => m.group === g).map((m) => <MetricRow key={m.id} m={m} before={w.previous?.metrics[m.id] ?? null} change={w.previous?.changes[m.id]} compared={w.previous !== null} />)}
               </tbody>
             ))}
           </table>
         </div>
+        {w.previous?.cautions.map((c) => <p key={c} className="mt-3 text-muted-foreground">{c}</p>)}
       </Panel>
     </div>
   );
 }
 
-function MetricRow({ m, before, compared }: { m: Metric; before: number | null; compared: boolean }) {
+function MetricRow({ m, before, change, compared }: { m: Metric; before: number | null; change: Change | undefined; compared: boolean }) {
   const about = (
     <>
       {m.value === null && m.reason ? <span className="font-semibold">{m.reason} </span> : null}
@@ -82,7 +83,20 @@ function MetricRow({ m, before, compared }: { m: Metric; before: number | null; 
         <span className="mt-0.5 block text-base text-muted-foreground md:hidden">{about}</span>
       </th>
       <td className="figure-row whitespace-nowrap py-2.5 pr-4 text-right font-semibold">{fixed(m.value, m.digits, short(m.unit))}</td>
-      {compared ? <td className="figure-row whitespace-nowrap py-2.5 pr-6 text-right text-muted-foreground">{fixed(before, m.digits, short(m.unit))}</td> : null}
+      {compared ? (
+        <>
+          <td className="figure-row hidden whitespace-nowrap py-2.5 pr-4 text-right text-muted-foreground sm:table-cell">{fixed(before, m.digits, short(m.unit))}</td>
+          <td className="figure-row py-2.5 pr-6 text-right">
+            {change?.verdict && change.change !== null && change.low !== null && change.high !== null ? (
+              <>
+                <span className={`whitespace-nowrap ${change.verdict === "within_usual_variation" ? "" : "font-semibold"}`}>{signed(change.change, m.digits)}</span>
+                <span className="block whitespace-nowrap text-sm text-muted-foreground">{signed(change.low, m.digits)} to {signed(change.high, m.digits)}</span>
+                <span className="block text-sm text-muted-foreground">{verdictText[change.verdict]}</span>
+              </>
+            ) : <span className="text-sm text-muted-foreground">Not compared</span>}
+          </td>
+        </>
+      ) : null}
       <td className="hidden py-2.5 md:table-cell">{about}</td>
     </tr>
   );

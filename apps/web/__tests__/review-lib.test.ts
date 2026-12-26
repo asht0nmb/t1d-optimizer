@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { alarmName, clock, clockTick, dayLabel, duration, exampleHref, fixed, pct } from "@/lib/review/format";
+import { alarmName, clock, clockTick, dayLabel, dayTotal, duration, exampleHref, fixed, pct, signed } from "@/lib/review/format";
 import { agpLine, agpRibbon, linear, rateAt, readingAt, segments, stepPath } from "@/lib/review/geometry";
 import { parseMark } from "@/lib/review/mark";
-import type { Reading } from "@/lib/review/types";
+import type { Reading, ReviewDay } from "@/lib/review/types";
 
 describe("format", () => {
   it("writes clock times", () => {
@@ -19,6 +19,13 @@ describe("format", () => {
   it("says when a value is withheld", () => {
     expect(fixed(null, 1, "%")).toBe("Not shown");
     expect(fixed(7.099, 1, "%")).toBe("7.1%");
+  });
+  it("never adds up a day that is partly unknown", () => {
+    const day = (basal: number | null) => ({ insulin: { basal, meal: 2, correction: 0, automatic: 1, unknown: 0 } }) as ReviewDay;
+    expect([dayTotal(day(10)), dayTotal(day(null))]).toEqual([13, null]);
+  });
+  it("signs a change, except when it rounds to nothing", () => {
+    expect([signed(3.14, 1), signed(-3.14, 1), signed(-0.04, 1)]).toEqual(["+3.1", "\u22123.1", "0.0"]);
   });
   it("names alarms, including unmapped ones", () => {
     expect(alarmName("battery_shutdown")).toBe("Battery shutdown");
@@ -38,6 +45,11 @@ describe("geometry", () => {
   const cgm: Reading[] = [[0, 100, 0], [5, 110, 0], [20, 120, 0], [36, 130, 0]];
   it("breaks the trace only where readings are over 15 minutes apart", () => {
     expect(segments(cgm).map((s) => s.length)).toEqual([3, 1]);
+  });
+  it("does not follow the clock when it steps back", () => {
+    const night: Reading[] = [[110, 100, 0], [115, 101, 0], [60, 102, 0], [65, 103, 0]];
+    expect(segments(night).map((s) => s.length)).toEqual([2, 2]);
+    expect(rateAt([[0, 1], [120, null], [60, 2]], 90)?.[1]).toBe(2);
   });
   it("reads nothing inside a gap", () => {
     expect(readingAt(cgm, 6)?.[1]).toBe(110);

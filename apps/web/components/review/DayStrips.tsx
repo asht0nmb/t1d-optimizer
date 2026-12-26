@@ -111,8 +111,8 @@ function Strip({
       {TICKS.slice(1, -1).map((t) => (
         <line key={t} x1={x(t)} x2={x(t)} y1="0" y2={H} stroke="var(--c-grid)" />
       ))}
-      {day.gaps.map((g) => (
-        <rect key={g.from} x={x(g.from)} y={top} width={Math.max(2, x(g.to) - x(g.from))} height={floor - top} fill={hatch.fill} />
+      {day.gaps.map((g, i) => (
+        <rect key={i} x={x(g.from)} y={top} width={Math.max(2, x(g.to) - x(g.from))} height={floor - top} fill={hatch.fill} />
       ))}
       {segs.map((s, i) => (
         <g key={i}>
