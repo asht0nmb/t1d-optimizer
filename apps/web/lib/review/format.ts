@@ -155,6 +155,12 @@ export function neighbours(days: ReviewDay[], date: string) {
   return { previous: days[i - 1] ?? null, next: days[i + 1] ?? null };
 }
 
+export const changeName: Record<ReviewDay["changes"][number]["kind"], string> = {
+  site: "Site change",
+  refill: "Cartridge or tubing change",
+  refill_after_shutdown: "Refill after a pump shutdown",
+};
+
 /** Why the carbs of a day and of its listed boluses differ. */
 export function carbNotes(day: ReviewDay): string[] {
   const { earlier, later, undelivered } = day.carbs_apart;

@@ -19,7 +19,8 @@ The old pages calculated some figures in TypeScript and some in Python, so two s
 - **Clock:** days and times of day follow the pump's own clock, like the daily figures. True time measures only how long something lasted. When the pump clock moves ahead by more than 15 minutes with no time lost, the empty stretch is named as a clock change, not as missing readings.
 - **Repeated hour in autumn:** a pump does not follow daylight saving, so it shows 01:58 and then 02:03 while the time zone puts an extra hour between them. When the pump's clock ran on within 15 minutes, and true time (where stored) agrees, the hour is not drawn as a gap and the basal line runs on. Without stored true times, a real loss of exactly that hour can't be told apart. The coverage figure comes from decision 0201's 25-hour day and still counts the hour as missing, which the page says.
 - **Gap cause:** pump off when a recorded shutdown covers more than half the gap, a sensor change when a session ended in it, no signal when the pump raised its out-of-range alert, otherwise unexplained. A suspension alone does not explain a gap.
-- **Suspension:** cut at local midnight so each day holds its own part. One with no recorded resume is marked as open and ends at the next record of insulin flowing on any pump, or at that pump's last record if that came first. It never carries over to another pump.
+- **Suspension:** cut at local midnight so each day holds its own part. One with no recorded resume is marked as open and ends at the next record of insulin flowing on any pump, or at that pump's last record if that came first. It never carries over to another pump: any suspension, resumed or not, ends when a different pump starts delivering, as in the daily totals.
+- **Site changes** come from the `site_changes` table (decision 0009). For older stores without that table, the single steps are combined by the same rule and setting. One without a cannula step reads "Cartridge or tubing change", and one forced by a battery shutdown reads "Refill after a pump shutdown".
 - **Basal:** the drawn rate is zero while suspended. A record counts for at most 15 minutes, as in decision 0205. After that the rate is unknown and nothing is drawn, because a silent log is not proof of zero.
 - **Bolus purpose:** a bolus with carbs entered is a meal even if the dose was overridden. Otherwise it is automatic or a correction when the request says so. Anything else is unknown.
 - **Daily insulin** is shown as not known when the day's basal record is incomplete. Boluses are known only between the first and last day of the bolus log, and carbs only between the first and last day of the request log. Outside those days they are not known, never zero. The average day uses days on which all insulin is known.
@@ -50,6 +51,8 @@ These are in `tests/review/test_bundle.py`.
 | Basal logged, bolus log empty | Boluses not known | Missing is not zero |
 | 1 November, pump goes from 01:55 to 02:00 | No gap, basal unbroken, 288 readings | The pump has no second 1 am hour |
 | 65 g entered 23:58, delivered 00:04 | Total on the first day, bolus on the second, both explained | Entry and delivery have their own times |
+| Cartridge 9:00, tubing 9:45, cannula 10:30 | One site change at 9:00 | Decision 0009 |
+| Old pump stopped 1:00 to 5:00, new pump delivers from 2:00 | Suspended 1:00 to 2:00 | A stopped pump says nothing once another runs |
 | Clock change day, full readings | 100% coverage | The day is 23 or 25 hours long |
 
 ## Alternatives considered
