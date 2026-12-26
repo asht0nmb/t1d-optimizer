@@ -21,13 +21,16 @@ export function OverviewView({ bundle }: { bundle: ReviewBundle }) {
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div className="max-w-[46rem]">
           <h1 className="text-balance text-3xl font-bold leading-tight sm:text-4xl">
-            {w.bands
+            {w.bands && w.coverage_pct < 70
+              ? `Too few readings to judge these ${w.days} days`
+              : w.bands
               ? `In range ${pct(w.bands.tir)} of the time over ${w.days} days`
               : `No readings in the last ${w.days} days`}
           </h1>
           <p className="mt-2 text-lg text-muted-foreground">
             {dayLabel(w.start)} to {dayLabel(w.end)}. {pct(w.coverage_pct)} of expected readings are present
-            {w.previous?.bands && w.bands ? `. ${change(w)}` : ""}.
+            {w.bands && w.coverage_pct < 70 ? `. Of those, ${pct(w.bands.tir)} are in range` : ""}
+            {w.previous?.bands && w.bands ? `${change(w)}` : ""}.
           </p>
         </div>
         <WindowPicker options={options} value={days} onChange={setDays} />
@@ -73,18 +76,20 @@ export function OverviewView({ bundle }: { bundle: ReviewBundle }) {
 }
 
 function change(w: ReviewWindow): string {
-  const diff = Math.round(w.bands!.tir - w.previous!.bands!.tir);
+  // The change, its size and its verdict all come from the same comparison.
+  const c = w.previous!.changes.time_in_range;
+  if (!c?.verdict || c.change === null) return "";
   const against = `the ${w.days} days before`;
-  if (diff === 0) return `Time in range is the same as ${against}`;
-  const verdict = w.previous!.changes.time_in_range?.verdict;
-  const doubt = verdict === "clear" ? "" : verdict === "possible" ? ", a possible change" : ", but that can't be told apart from ordinary variation";
-  return `Time in range is ${Math.abs(diff)} ${Math.abs(diff) === 1 ? "point" : "points"} ${diff > 0 ? "higher" : "lower"} than ${against}${doubt}`;
+  const points = Math.abs(Math.round(c.change));
+  if (c.verdict === "within_usual_variation") return `. Compared with ${against}, no clear difference in time in range`;
+  const size = points === 0 ? "less than a point" : `${points} ${points === 1 ? "point" : "points"}`;
+  return `. Time in range is ${size} ${c.change > 0 ? "higher" : "lower"} than in ${against}${c.verdict === "possible" ? ", a possible change" : ""}`;
 }
 
 function MissingData({ bundle, days }: { bundle: ReviewBundle; days: number }) {
   const shown = bundle.days.slice(-days);
   const totals = new Map<GapCause, number>();
-  for (const d of shown) for (const g of d.gaps) if (g.cause !== "after_data") totals.set(g.cause, (totals.get(g.cause) ?? 0) + g.to - g.from);
+  for (const d of shown) for (const g of d.gaps) if (g.cause !== "after_data" && g.cause !== "clock_change") totals.set(g.cause, (totals.get(g.cause) ?? 0) + g.to - g.from);
   const open = bundle.labels.filter((l) => l.status !== "fixed").length;
   return (
     <Panel

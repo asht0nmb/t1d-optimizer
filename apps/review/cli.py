@@ -111,7 +111,7 @@ def _serve(env: dict[str, str], port: int) -> int:
                 return 1
         print(f"Opening http://127.0.0.1:{port} (press Ctrl+C to stop)")
         threading.Thread(target=_open_when_ready, args=(port,), daemon=True).start()
-        return subprocess.run([npm, "run", "start", "--", "-H", "127.0.0.1", "-p", str(port)], cwd=WEB, env=settings).returncode
+        return subprocess.run([npm, "run", "start", "--", "-p", str(port)], cwd=WEB, env=settings).returncode
     except KeyboardInterrupt:
         return 0
 

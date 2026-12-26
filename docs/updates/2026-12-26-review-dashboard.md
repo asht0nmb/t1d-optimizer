@@ -35,8 +35,22 @@ The export ran on the owner's computer, from a temporary copy that was deleted a
 - The data on that computer is in format 3 and the code expects 5, so carb ratio and correction factor were blank with no explanation. Every page now says so at the top, and so does the command.
 - The longest period was never compared with the one before it, because only the days on show were passed to the metrics. The metrics now get the earlier period too.
 
+## What two later reviews found
+
+A second agent and the metrics thread each reviewed the pages. The metrics thread compared the file with the metric suite on ten 28-day periods of real data, and every metric, change and insulin average matched. The display had faults, now fixed with tests:
+
+- An interval ending within a minute after midnight filled the whole next day.
+- Once true times are stored, the curve would have moved away from the boluses whenever the pump clock was wrong. Everything now follows the pump clock.
+- Boluses and carbs read as zero when their log was missing. They now read "Not known".
+- The note about two pumps never appeared. Overlapping basal records are no longer drawn as one line.
+- The overview could say time in range fell while the patterns page said it rose. Both now use the same comparison.
+- Dose lines from the bolus calculator are named as calculated, and an unknown override no longer reads "No".
+- Suspended insulin has its own pattern, separate from missing readings.
+- `npm run start` and `npm run dev` now answer only on this computer.
+
 ## Not verified
 
-- The two fixes above were tested on synthetic tables, not on the owner's data again.
+- The fixes above were tested on synthetic tables, not on the owner's data again.
 - The export was checked for errors and counts. Nobody has compared its values with t:connect, and the pages have not been opened on real data.
+- On one real day the drawn basal adds up to 1.3 units less than the day's total. The cause was not traced.
 - The earlier Supabase pages were not opened with a real login after the restyle.

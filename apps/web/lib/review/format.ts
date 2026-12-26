@@ -38,9 +38,10 @@ export function duration(minutes: number): string {
   return rest === 0 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 60)} h ${rest} min`;
 }
 
-/** Percentages keep one decimal below 10 so a rare low is never shown as 0. */
+/** Rounds, but shows 0% and 100% only when they are exact. */
 export function pct(value: number): string {
   if (value > 0 && value < 0.1) return "<0.1%";
+  if (value < 100 && value >= 99.5) return ">99%";
   return `${value.toFixed(value < 10 && value !== 0 ? 1 : 0)}%`;
 }
 
@@ -53,6 +54,11 @@ export function fixed(value: number | null, digits: number, unit = ""): string {
 
 export function windowOf(windows: ReviewWindow[], days: number): ReviewWindow {
   return windows.find((w) => w.days === days) ?? windows[windows.length - 1];
+}
+
+/** The longest period that can be compared with the one before it, or the longest. */
+export function startingDays(windows: ReviewWindow[]): number {
+  return ([...windows].reverse().find((w) => w.previous) ?? windows[windows.length - 1]).days;
 }
 
 const NAMES: Record<string, string> = {
@@ -98,6 +104,7 @@ export const gapName = {
   pump_off: "Pump off",
   sensor_change: "Sensor change",
   unexplained: "Unexplained",
+  clock_change: "Pump clock moved ahead",
   after_data: "After the last reading",
 } as const;
 

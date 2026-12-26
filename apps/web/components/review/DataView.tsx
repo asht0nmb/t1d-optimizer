@@ -15,7 +15,7 @@ const sections: { status: LabelStatus; title: string; note: string }[] = [
 ];
 
 export function DataView({ bundle }: { bundle: ReviewBundle }) {
-  const gaps = bundle.days.flatMap((d) => d.gaps.filter((g) => g.cause !== "after_data").map((g) => ({ ...g, date: d.date }))).sort((a, b) => b.to - b.from - (a.to - a.from));
+  const gaps = bundle.days.flatMap((d) => d.gaps.filter((g) => g.cause !== "after_data" && g.cause !== "clock_change").map((g) => ({ ...g, date: d.date }))).sort((a, b) => b.to - b.from - (a.to - a.from));
   const w = bundle.windows[bundle.windows.length - 1];
   const made = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: bundle.timezone }).format(new Date(bundle.generated_at));
   return (

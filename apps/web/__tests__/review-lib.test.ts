@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { alarmName, clock, clockTick, dayLabel, dayTotal, duration, exampleHref, fixed, pct, signed } from "@/lib/review/format";
+import { alarmName, clock, clockTick, dayLabel, dayTotal, duration, exampleHref, fixed, pct, signed, startingDays } from "@/lib/review/format";
 import { agpLine, agpRibbon, linear, rateAt, readingAt, segments, stepPath } from "@/lib/review/geometry";
 import { parseMark } from "@/lib/review/mark";
-import type { Reading, ReviewDay } from "@/lib/review/types";
+import type { Reading, ReviewDay, ReviewWindow } from "@/lib/review/types";
 
 describe("format", () => {
   it("writes clock times", () => {
@@ -11,6 +11,14 @@ describe("format", () => {
   });
   it("keeps small percentages visible", () => {
     expect([0, 0.04, 0.15, 3.34, 68.7, 100].map(pct)).toEqual(["0%", "<0.1%", "0.1%", "3.3%", "69%", "100%"]);
+  });
+  it("shows 100% only when it is exact", () => {
+    expect([99.4, 99.6, 100].map(pct)).toEqual(["99%", ">99%", "100%"]);
+  });
+  it("starts on the longest period that has a comparison", () => {
+    const w = (days: number, compared: boolean) => ({ days, previous: compared ? {} : null }) as ReviewWindow;
+    expect(startingDays([w(7, true), w(14, true), w(28, false)])).toBe(14);
+    expect(startingDays([w(7, false), w(28, false)])).toBe(28);
   });
   it("does not shift dates by timezone", () => {
     expect(dayLabel("2026-02-01")).toBe("Feb 1");
