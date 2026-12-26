@@ -329,6 +329,9 @@ def build_bundle(
         raise ValueError("no CGM readings found, so there is no period to review")
     day_list = [end_date - dt.timedelta(days=i) for i in range(days - 1, -1, -1)]
     start, end = clock.midnight(day_list[0]), clock.midnight(end_date + dt.timedelta(days=1))
+    # The metrics also need the period before this one, for the comparison.
+    history = {name: _near(name, df, clock.midnight(day_list[0] - dt.timedelta(days=days)), end)
+               for name, df in frames.items()}
     # Keep a day on each side: the rate running at midnight, and the last meal.
     frames = {name: _near(name, df, start, end) for name, df in frames.items()}
 
@@ -405,7 +408,7 @@ def build_bundle(
             boluses.setdefault(day, []).append(row)
 
     def suite(last: dt.date, length: int) -> Any:
-        return compute_metric_suite(frames, config=config, window=ReportWindow(end_date=last, days=length, tz=tz))
+        return compute_metric_suite(history, config=config, window=ReportWindow(end_date=last, days=length, tz=tz))
 
     whole = suite(end_date, days)
     daily = {r["date"].isoformat(): r for r in whole.daily.to_dict("records")}
@@ -464,7 +467,7 @@ def build_bundle(
                 boluses=day_bolus,
                 basal=[] if basal.empty else _day_basal(basal, clock, day, hold),
                 insulin=dict(basal=_num(m["basal_units"]) if m["insulin_complete"] else None, **{k: _num(v) if key in pump_days else None for k, v in by_purpose.items()}),
-                carbs=int(m["carbs_g"]) if key in pump_days else None,
+                carbs=int(m["carbs_g"]) if key in pump_days and pd.notna(m["carbs_g"]) else None,
                 pumps=0 if rows is None else int(rows["pump_serial"].nunique()) if "pump_serial" in rows else 1,
                 alarms=alarms.get(key, []),
                 changes=changes.get(key, []),
@@ -472,14 +475,17 @@ def build_bundle(
         )
 
     targets = config.bg_targets
+    # The tables usually reach further back than the days on show, so a
+    # comparison is limited by the first reading, not by the review.
+    first_reading = clock.local(_utc(history["cgm"]["timestamp"]).min()).date()
     windows = []
     for w in sorted({w for w in WINDOWS if w < days} | {days}):
         now = whole if w == days else suite(end_date, w)
         current = _window(now)
         prior_end = end_date - dt.timedelta(days=w)
         current["previous"], current["previous_reason"] = None, None
-        if prior_end - dt.timedelta(days=w - 1) < day_list[0]:
-            current["previous_reason"] = "This review does not go back far enough to compare."
+        if prior_end - dt.timedelta(days=w - 1) < first_reading:
+            current["previous_reason"] = "The data does not go back far enough to compare."
         else:
             then = suite(prior_end, w)
             prior = _window(then)

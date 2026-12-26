@@ -362,11 +362,11 @@ def build_tables(seed: int = 7) -> dict[str, pd.DataFrame]:
             low = False
 
     for d in (1, 4, 7, 10, 13, 19, 22, 25):
-        event(d * 1440 + 18 * 60 + int(rng.integers(-60, 60)), "site_change", "cannula_filled", False)
-    event(SITE_FAIL[1], "site_change", "cannula_filled", False)
+        event(d * 1440 + 18 * 60 + int(rng.integers(-60, 60)), "site_change", "cannula", False)
+    event(SITE_FAIL[1], "site_change", "cannula", False)
     for at, length in SENSOR_CHANGES:
-        event(at, "cgm_session", "stopped")
-        event(at + length, "cgm_session", "started")
+        event(at, "cgm_session", "stop")
+        event(at + length, "cgm_session", "start")
     for d in range(DAYS):
         event(d * 1440 + 23 * 60, "mode_change", "sleep")
         event(d * 1440 + 6 * 60 + 45, "mode_change", "normal")

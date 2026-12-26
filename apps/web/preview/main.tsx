@@ -37,7 +37,7 @@ dark.addEventListener("change", followTheme);
 createRoot(document.getElementById("root")!).render(
   <ThemeProvider>
     <ReviewNav origin={bundle.origin} />
-    <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6"><Page /></main>
+    <main className="mx-auto max-w-[1200px] overflow-x-clip px-4 py-8 sm:px-6"><Page /></main>
     <footer className="mx-auto max-w-[1200px] px-4 pb-10 text-sm text-muted-foreground sm:px-6">
       Observations about recorded data. Not medical advice, and not a basis for changing a dose or a pump setting.
     </footer>

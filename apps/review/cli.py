@@ -23,6 +23,7 @@ from typing import Any
 from apps.review.bundle import build_bundle
 from apps.review.synthetic import build_tables
 from detection.config import load_config
+from ingestion.pipeline_version import PIPELINE_VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "apps" / "web"
@@ -129,11 +130,17 @@ def run(args: argparse.Namespace) -> int:
 
     storage = ParquetStorage(ROOT / "data" / "processed")
     frames = load_view_frames(storage, view="enriched")
+    saved = storage.get_pipeline_version()
     if frames["cgm"].empty:
         print("No pump data found in data/processed/. Try the demo: uv run python main.py review --demo", file=sys.stderr)
         return 1
     end = dt.date.fromisoformat(args.end) if args.end else None
-    write(export(frames, origin="personal", end_date=end, days=args.days), PERSONAL_FILE)
+    bundle = export(frames, origin="personal", end_date=end, days=args.days)
+    bundle["data_version"] = dict(saved=saved, current=PIPELINE_VERSION)
+    write(bundle, PERSONAL_FILE)
+    if saved != PIPELINE_VERSION:
+        print(f"Note: data/processed was saved in format {saved or 'unknown'} and the current format is "
+              f"{PIPELINE_VERSION}. Some labels are the old ones, and newer fields such as carb ratio are blank.")
     print(f"Wrote {PERSONAL_FILE.relative_to(ROOT)}")
     if args.open:
         return _serve({"T1D_REVIEW_FILE": str(PERSONAL_FILE)}, args.port)

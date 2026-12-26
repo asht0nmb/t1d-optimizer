@@ -15,7 +15,7 @@ def main():
     sub = parser.add_subparsers(dest="command")
 
     fetch_parser = sub.add_parser("fetch", help="Full fetch from all pumps (additive)")
-    fetch_parser.add_argument("--clean", action="store_true", help="Wipe data/processed/ before fetching")
+    fetch_parser.add_argument("--clean", action="store_true", help="Start data/processed/ again; the old files are kept in a dated folder beside it")
 
     sub.add_parser("update", help="Incremental update (new data since last fetch)")
 
@@ -128,9 +128,11 @@ def main():
     )
 
     if args.command == "fetch":
-        from ingestion import run_full_fetch, clean_all
+        from ingestion import run_full_fetch, set_aside
         if args.clean:
-            clean_all()
+            kept = set_aside()
+            if kept:
+                print(f"Kept the previous files in {kept}")
         run_full_fetch()
 
     elif args.command == "update":

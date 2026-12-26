@@ -22,7 +22,7 @@ The old pages calculated some figures in TypeScript and some in Python, so two s
 - **Bolus purpose:** a bolus with carbs entered is a meal even if the dose was overridden. Otherwise it is automatic or a correction when the request says so. Anything else is unknown.
 - **Daily insulin** is shown as not known when the day's basal record is incomplete. On a day with no pump records at all, boluses and carbs are not known either.
 - **Uncertain labels** are listed in `apps/review/labels.yaml` as wrong, missing, unchecked or fixed. A figure that rests on one gets a "Check label" button that explains it.
-- **Comparison** with the previous period appears only when the bundle holds the whole of it and both periods have readings for at least 70% of the time. Changes and their ranges come from decision 0208. "Within usual variation" is worded as "Can't tell from this much data".
+- **Comparison** with the previous period appears only when the stored data reaches back over the whole of it and both periods have readings for at least 70% of the time. Changes and their ranges come from decision 0208. "Within usual variation" is worded as "Can't tell from this much data".
 - **Privacy:** no pump serial, account ID or event sequence number is written to the bundle.
 
 ## Known-answer tests
