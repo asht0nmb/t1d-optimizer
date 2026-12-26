@@ -21,7 +21,7 @@
 
 - `uv run pytest -q`, run in two parts: 1,670 passed, 51 skipped.
 - `uv run python main.py insights-eval --seeds 20`: every pattern planted at its largest size was found in 20 of 20 patients. With nothing planted, 4 of 100 runs reported something.
-- Four small local models matched questions about as well as keywords or worse.
+- Best of four small local models at matching questions: Qwen2.5 3B, 71 of 83 right against 67 for keywords.
 
 The findings were not checked against real events, and no real data was sent to any model.
 
