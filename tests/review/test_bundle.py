@@ -303,6 +303,67 @@ class TestBundle:
         assert got["coverage_pct"] == 100
         assert got["gaps"] == []
 
+    def test_a_pump_that_skips_the_repeated_hour_has_no_gap(self):
+        """Pumps don't follow daylight saving, so 01:55 PDT is followed by 02:00 PST."""
+        cgm = readings("2026-11-01 00:00", 300)
+        hour = (cgm["timestamp"] >= pd.Timestamp("2026-11-01 09:00", tz="UTC")) & (
+            cgm["timestamp"] < pd.Timestamp("2026-11-01 10:00", tz="UTC"))
+        stamps = cgm.loc[~hour, "timestamp"]
+        basal = pd.DataFrame(dict(timestamp=stamps, commanded_rate=[1.0] * 24 + [2.0] * 264, pump_serial="S"))
+        # Stopped from 01:50 to 02:10 on the pump, which is 20 minutes.
+        stop = pd.DataFrame([dict(suspend_timestamp=pd.Timestamp("2026-11-01 08:50", tz="UTC"),
+                                  resume_timestamp=pd.Timestamp("2026-11-01 10:10", tz="UTC"))])
+        for frame in (cgm[~hour], cgm[~hour].assign(
+                timestamp_utc=stamps.where(stamps < pd.Timestamp("2026-11-01 09:00", tz="UTC"),
+                                           stamps - pd.Timedelta(hours=1)))):
+            got = self.day("2026-11-01", cgm=frame, basal=basal, suspension=stop)
+            assert (got["n"], got["gaps"], got["short_gaps"], got["skipped_hour"]) == (288, [], 0, True)
+            assert [x[:2] for x in got["basal"]] == [[0.0, 1.0], [120.0, 2.0]]
+            assert [(x["from"], x["to"]) for x in got["suspensions"]] == [(110.0, 120.0), (120.0, 130.0)]
+        full = self.day("2026-11-01", 300)
+        assert not full["skipped_hour"]
+        # An hour that really was lost stays a gap when true times say so.
+        lost = self.day("2026-11-01", cgm=cgm[~hour].assign(timestamp_utc=stamps))
+        assert not lost["skipped_hour"] and [g["cause"] for g in lost["gaps"]] == ["unexplained"] * 2
+
+    def test_carbs_that_do_not_match_the_listed_boluses_are_explained(self):
+        """65 g entered at 23:58 and delivered at 00:04, and 20 g never delivered."""
+        def request(bolus_id, when, carbs):
+            return dict(pump_serial="S", bolus_id=bolus_id, timestamp=at(when), carbs_g=carbs)
+        frames = dict(
+            cgm=readings("2026-01-05 00:00", 576),
+            requests=pd.DataFrame([request(1, "2026-01-05 12:00", 30), request(2, "2026-01-05 23:58", 65),
+                                   request(3, "2026-01-06 09:00", 20), request(4, "2026-01-06 12:00", 40)]),
+            bolus=pd.DataFrame([dict(pump_serial="S", bolus_id=i, timestamp=at(t), insulin_units=3.0) for i, t in
+                                ((1, "2026-01-05 12:01"), (2, "2026-01-06 00:04"), (4, "2026-01-06 12:01"))]),
+        )
+        a, b = build_bundle(frames, config=CONFIG, days=2, origin="synthetic")["days"]
+        assert (a["carbs"], sum(x["carbs"] for x in a["boluses"])) == (95, 30)
+        assert a["carbs_apart"] == dict(earlier=0, later=65, undelivered=0)
+        assert (b["carbs"], sum(x["carbs"] for x in b["boluses"])) == (60, 105)
+        assert b["carbs_apart"] == dict(earlier=65, later=0, undelivered=20)
+
+    def test_steps_of_one_site_change_are_shown_once(self):
+        """Cartridge 9:00, tubing 9:45, cannula 10:30: one change by record 0009."""
+        def steps(*rows):
+            return pd.DataFrame([dict(pump_serial="S", timestamp=at(f"2026-01-05 {t}"), event_type="site_change",
+                                      event_subtype=s, forced_by_alarm=f) for t, s, f in rows])
+        one = steps(("09:00", "cartridge", False), ("09:45", "tubing", False), ("10:30", "cannula", False))
+        assert self.day(events=one)["changes"] == [dict(minute=540.0, kind="site")]
+        table = pd.DataFrame([dict(pump_serial="S", started_at=at("2026-01-05 08:00"), steps="cartridge,tubing",
+                                   kind="cartridge_and_tubing", forced_by_alarm=False)])
+        assert self.day(events=one, site_changes=table)["changes"] == [dict(minute=480.0, kind="refill")]
+        forced = steps(("09:00", "cartridge", True))
+        assert self.day(events=forced)["changes"] == [dict(minute=540.0, kind="refill_after_shutdown")]
+
+    def test_a_suspension_ends_when_a_new_pump_delivers(self):
+        """The old pump is stopped at 1:00 and resumed at 5:00; the new one delivers from 2:00."""
+        old = rates(("2026-01-05 00:55", 1.0)).assign(pump_serial="A")
+        new = rates(*[(f"2026-01-05 {h:02d}:{m:02d}", 0.8) for h in range(2, 6) for m in range(0, 60, 10)]).assign(pump_serial="B")
+        stop = self.suspension("2026-01-05 01:00", "2026-01-05 05:00", pump_serial="A")
+        day = self.day(basal=pd.concat([old, new], ignore_index=True), suspension=stop)
+        assert [(s["from"], s["to"]) for s in day["suspensions"]] == [(60.0, 120.0)]
+
     def test_empty_input_and_bad_origin_are_refused(self):
         with pytest.raises(ValueError, match="no CGM readings"):
             build_bundle(dict(cgm=pd.DataFrame()), config=CONFIG, origin="synthetic")
