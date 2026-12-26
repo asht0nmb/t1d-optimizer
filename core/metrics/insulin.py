@@ -7,13 +7,13 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-from core.insulin_delivery import SEGMENT_COLUMNS, basal_segments
+from core.insulin_delivery import basal_segments, has_true_times
 from core.metrics.settings import MetricSettings
 from core.metrics.windows import local_day_bounds
 
 DAILY_COLUMNS = [
     "date", "basal_units", "bolus_units", "auto_bolus_units", "total_units",
-    "carbs_g", "basal_unknown_minutes", "zero_basal_minutes", "complete",
+    "carbs_g", "basal_unknown_minutes", "zero_basal_minutes", "two_pump_minutes", "complete",
 ]
 
 
@@ -25,31 +25,97 @@ def _usable(df: pd.DataFrame | None, *columns: str) -> bool:
     return df is not None and not df.empty and set(columns) <= set(df.columns)
 
 
-def _by_pump(df: pd.DataFrame):
-    if "pump_serial" in df.columns:
-        return [(k, g) for k, g in df.groupby("pump_serial")]
-    return [(None, df)]
-
-
 def _basal_segments(frames, since, until, settings: MetricSettings) -> pd.DataFrame:
-    """Shared delivery segments of every pump, in one frame."""
+    """Known delivery of every pump on ``[since, until)``, on the pumps' own clocks.
+
+    Lengths are measured in true time when it is stored. Each stretch is then
+    placed by what the pump's clock showed at its start.
+    """
+    empty = pd.DataFrame(columns=["pump", "start", "end", "rate"])
     basal, suspension = frames.get("basal"), frames.get("suspension")
+    if not _usable(basal, "timestamp", "commanded_rate"):
+        return empty
+    basal = basal.dropna(subset=["timestamp", "commanded_rate"])
+    basal = basal.assign(
+        _pump=basal["pump_serial"] if "pump_serial" in basal.columns else "",
+        _wall=pd.to_datetime(basal["timestamp"], utc=True),
+    )
+    # A clock can be off by up to 14 hours, so look a day past both ends.
+    lo, hi = since - pd.Timedelta(days=1), until + pd.Timedelta(days=1)
+    near = basal[(basal["_wall"] >= lo) & (basal["_wall"] < hi)]
+    if near.empty:
+        return empty
+    sus = _suspensions(suspension, hi)
+    true_time = has_true_times(near, sus)
+    suffix = "_utc" if true_time else ""
+    basal = basal.assign(timestamp=pd.to_datetime(basal[f"timestamp{suffix}"], utc=True))
+    basal = basal.dropna(subset=["timestamp"]).drop(columns="timestamp_utc", errors="ignore")
+    basal = basal.sort_values("timestamp", kind="stable")
+    delivering = basal[basal["commanded_rate"].astype(float) > 0]
+    if sus is not None:
+        sus = _close(sus, suffix, delivering["timestamp"], settings.basal_max_hold_minutes)
+
     parts = []
-    if _usable(basal, "timestamp", "commanded_rate"):
-        # A day of lead-in finds the rate already running at the start.
-        ts = pd.to_datetime(basal["timestamp"], utc=True)
-        basal = basal[(ts >= since - pd.Timedelta(days=1)) & (ts < until)]
-        for pump, rows in _by_pump(basal.dropna(subset=["timestamp", "commanded_rate"])):
-            sus = suspension
-            if pump is not None and _usable(sus, "pump_serial"):
-                sus = sus[sus["pump_serial"] == pump]
-            seg = basal_segments(
-                rows, sus, since, until, max_hold_minutes=settings.basal_max_hold_minutes
-            )
-            parts.append(seg[seg["state"] != "unknown"])
-    if not parts:
-        return pd.DataFrame(columns=SEGMENT_COLUMNS)
-    return pd.concat(parts, ignore_index=True)
+    for pump, rows in basal.groupby("_pump", sort=False):
+        rows = _around(rows, lo, hi)
+        own = sus
+        if sus is not None and "pump_serial" in sus.columns and "pump_serial" in basal.columns:
+            own = sus[sus["pump_serial"] == pump]
+        seg = basal_segments(rows, own, lo, hi, max_hold_minutes=settings.basal_max_hold_minutes)
+        seg = seg[seg["state"] != "unknown"]
+        if seg.empty:
+            continue
+        start, end = _ns(seg["start"]), _ns(seg["end"])
+        # A stopped pump says nothing once another one is delivering.
+        others = _ns(delivering.loc[delivering["_pump"] != pump, "timestamp"])
+        if len(others):
+            i = np.searchsorted(others, start, side="right")
+            takeover = np.where(i < len(others), others[np.minimum(i, len(others) - 1)], end)
+            stopped = (seg["state"] == "suspended").to_numpy()
+            end = np.where(stopped, np.minimum(end, takeover), end)
+        at = _ns(rows["timestamp"])
+        behind = at - _ns(rows["_wall"])
+        shift = behind[np.maximum(np.searchsorted(at, start, side="right") - 1, 0)]
+        rate = seg["rate_u_per_hr"].to_numpy(dtype=float)
+        parts.append(
+            pd.DataFrame({"pump": pump, "start": start - shift, "end": end - shift, "rate": rate})
+        )
+    return pd.concat(parts, ignore_index=True) if parts else empty
+
+
+def _suspensions(suspension: pd.DataFrame | None, hi: pd.Timestamp) -> pd.DataFrame | None:
+    if not _usable(suspension, "suspend_timestamp", "resume_timestamp"):
+        return None
+    start = pd.to_datetime(suspension["suspend_timestamp"], utc=True)
+    return suspension[start < hi]
+
+
+def _close(sus, suffix: str, delivering_at: pd.Series, hold_minutes: float) -> pd.DataFrame:
+    """Give open suspensions an end: the next delivery by any pump.
+
+    With no delivery after it, a suspension is known only for the hold time. The
+    record may simply have stopped, and that must not read as days of no insulin.
+    """
+    start = pd.to_datetime(sus[f"suspend_timestamp{suffix}"], utc=True)
+    end = pd.to_datetime(sus[f"resume_timestamp{suffix}"], utc=True)
+    times = pd.DatetimeIndex(delivering_at)
+    after = [
+        times[i] if pd.notna(t) and (i := times.searchsorted(t, side="right")) < len(times)
+        else t + pd.Timedelta(minutes=hold_minutes)
+        for t in start
+    ]
+    end = end.where(end.notna(), pd.Series(after, index=sus.index, dtype=start.dtype))
+    keep = sus.drop(
+        columns=["suspend_timestamp_utc", "resume_timestamp_utc"], errors="ignore"
+    )
+    return keep.assign(suspend_timestamp=start, resume_timestamp=end)
+
+
+def _around(rows: pd.DataFrame, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.DataFrame:
+    """Rows in ``[lo, hi)`` plus the nearest one on each side, already sorted by time."""
+    t = _ns(rows["timestamp"])
+    first, last = np.searchsorted(t, [lo.as_unit("ns").value, hi.as_unit("ns").value])
+    return rows.iloc[max(first - 1, 0) : last + 1]
 
 
 def _covered(start: np.ndarray, end: np.ndarray) -> float:
@@ -70,22 +136,25 @@ def daily_insulin(
     tz: str,
     settings: MetricSettings,
 ) -> pd.DataFrame:
-    """One row per local day; ``days`` must be consecutive. ``complete`` marks days fit for averaging."""
+    """One row per local day; ``days`` must be consecutive.
+
+    ``complete`` marks days fit for averaging. Units and carbs are NaN when the
+    records needed to know them are missing, never zero.
+    """
     since, until = (
         pd.Timestamp(local_day_bounds(days[0], tz=tz)[0]),
         pd.Timestamp(local_day_bounds(days[-1], tz=tz)[1]),
     )
     seg = _basal_segments(frames, since, until, settings)
-    seg_start = seg_end = np.array([], dtype="int64")
-    if not seg.empty:
-        seg_start, seg_end = _ns(seg["start"]), _ns(seg["end"])
-    rate = seg["rate_u_per_hr"].to_numpy(dtype=float)
+    seg_start, seg_end = seg["start"].to_numpy(dtype="int64"), seg["end"].to_numpy(dtype="int64")
+    rate, seg_pump = seg["rate"].to_numpy(dtype=float), seg["pump"].to_numpy()
     bolus, requests = frames.get("bolus"), frames.get("requests")
-    bolus_ns = units = is_auto = None
+    bolus_ns = units = auto = None
     if _usable(bolus, "timestamp", "insulin_units"):
         bolus_ns = _ns(bolus["timestamp"])
-        units = bolus["insulin_units"].astype(float).fillna(0).to_numpy()
-        is_auto = _auto_mask(bolus, requests)
+        units = pd.to_numeric(bolus["insulin_units"], errors="coerce").to_numpy(dtype=float)
+        # NaN where the label is missing, so an unlabelled dose makes the day unknown
+        auto = np.where(units == 0, 0.0, units * _auto_flag(bolus, requests))
     carb_ns = carbs = None
     if _usable(requests, "timestamp", "carbs_g"):
         carb_ns = _ns(requests["timestamp"])
@@ -96,17 +165,20 @@ def daily_insulin(
         lo, hi = (pd.Timestamp(t).value for t in local_day_bounds(day, tz=tz))
         a, b = np.maximum(seg_start, lo), np.minimum(seg_end, hi)
         inside = b > a
-        a, b, r = a[inside], b[inside], rate[inside]
+        a, b, r, pump = a[inside], b[inside], rate[inside], seg_pump[inside]
         basal_units = float((r * (b - a)).sum() / 3.6e12)
         known_min = _covered(a, b) / 60e9
-        zero_min = _covered(a[r == 0], b[r == 0]) / 60e9
+        on = r > 0
+        zero_min = known_min - _covered(a[on], b[on]) / 60e9
+        per_pump = sum(_covered(a[on & (pump == p)], b[on & (pump == p)]) for p in set(pump))
+        two_pumps = per_pump / 60e9 - _covered(a[on], b[on]) / 60e9
         length = (hi - lo) / 60e9
 
-        bolus_units = auto_units = 0.0
+        bolus_units = auto_units = np.nan
         if bolus_ns is not None:
             m = (bolus_ns >= lo) & (bolus_ns < hi)
-            bolus_units, auto_units = float(units[m].sum()), float(units[m & is_auto].sum())
-        carbs_g = 0.0
+            bolus_units, auto_units = float(units[m].sum()), float(auto[m].sum())
+        carbs_g = np.nan
         if carb_ns is not None:
             carbs_g = float(carbs[(carb_ns >= lo) & (carb_ns < hi)].sum())
         rows.append(
@@ -119,18 +191,25 @@ def daily_insulin(
                 "carbs_g": carbs_g,
                 "basal_unknown_minutes": max(length - known_min, 0.0),
                 "zero_basal_minutes": zero_min,
-                "complete": 100 * known_min / length >= settings.insulin_day_min_known_pct,
+                "two_pump_minutes": two_pumps,
+                "complete": bool(
+                    100 * known_min / length >= settings.insulin_day_min_known_pct
+                    and two_pumps <= settings.basal_max_hold_minutes
+                    and (bolus_ns is None or np.isfinite(bolus_units))
+                ),
             }
         )
     return pd.DataFrame(rows, columns=DAILY_COLUMNS)
 
 
-def _auto_mask(bolus: pd.DataFrame, requests: pd.DataFrame | None) -> np.ndarray:
-    keys = [k for k in ("pump_serial", "bolus_id") if k in bolus.columns]
-    if "bolus_id" not in keys or not _usable(requests, "bolus_source", *keys):
-        return np.zeros(len(bolus), dtype=bool)
-    auto = requests.loc[requests["bolus_source"] == "auto", keys]
-    wanted = set(auto.itertuples(index=False, name=None))
-    return np.array(
-        [k in wanted for k in bolus[keys].itertuples(index=False, name=None)], dtype=bool
-    )
+def _auto_flag(bolus: pd.DataFrame, requests: pd.DataFrame | None) -> np.ndarray:
+    """1 for automatic, 0 for the user's own, NaN when no request says which."""
+    unknown = np.full(len(bolus), np.nan)
+    if not _usable(requests, "bolus_source", "bolus_id") or "bolus_id" not in bolus.columns:
+        return unknown
+    keys = [
+        k for k in ("pump_serial", "bolus_id") if k in bolus.columns and k in requests.columns
+    ]
+    labels = requests.dropna(subset=["bolus_source"]).drop_duplicates(keys, keep="last")
+    source = bolus[keys].merge(labels[[*keys, "bolus_source"]], on=keys, how="left")["bolus_source"]
+    return (source == "auto").astype(float).where(source.notna()).to_numpy(dtype=float)

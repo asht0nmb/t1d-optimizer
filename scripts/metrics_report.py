@@ -53,8 +53,9 @@ def _last_full_day(storage: Storage, tz: str) -> dt.date:
 
 def _suite(storage: Storage, config: Any, end: dt.date, days: int) -> MetricSuite:
     since, until = window_bounds(end, days, tz=config.timezone)
-    # The day before gives the basal rate at midnight, the hours after the last meal.
-    since, until = since - dt.timedelta(days=1), until + dt.timedelta(hours=3)
+    # The week before finds a suspension still running at the start; the day after
+    # finds how the last one ended and how the last meal went.
+    since, until = since - dt.timedelta(days=7), until + dt.timedelta(days=1)
     frames = {t: storage.read_table(t, since=since, until=until) for t in _TABLES}
     window = ReportWindow(end_date=end, days=days, tz=config.timezone)
     return compute_metric_suite(frames, config=config, window=window)
