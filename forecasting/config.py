@@ -46,6 +46,13 @@ class PatternConfig:
     min_days: int = 14
     fdr_q: float = 0.05
     permutations: int = 1000
+    # Likely meals behind zero-carb override boluses
+    override_horizon_minutes: int = 180
+    override_isolation_minutes: int = 180
+    override_max_missing_steps: int = 6
+    override_implied_carbs_g: float = 15.0
+    correction_min_bg_mgdl: float = 180.0
+    meal_min_carbs_g: float = 15.0
 
 
 @dataclass(frozen=True)
