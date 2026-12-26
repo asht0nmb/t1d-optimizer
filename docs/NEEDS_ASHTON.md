@@ -4,6 +4,19 @@ One list for all the overnight threads. Each entry says what is blocked or undec
 
 ## Data foundation
 
+In order of how much waits on them.
+
+- Blocked: a full new download. It needs your Tandem login, which these threads did not have. Until then the restored fields and true times are empty. To settle: follow steps 1 to 3 of `docs/operating_docs/V5_CUTOVER.md`. Your current files are kept.
+- Blocked: the Supabase change. `db/migrations/0004_schema_v5.sql` is written and was tested forwards, back and forwards again on a throwaway database. Production was only read. To settle: steps 4 and 5 of the same page.
+- Undecided: records `docs/decisions/0001` to `0010`. They are marked proposed and the code follows them. These are the choices you may see differently:
+  - 0003: time without insulin means suspended time. Control-IQ setting the rate to zero is reported separately.
+  - 0008: a gap starts at 15 minutes. Change `cgm_gaps.min_minutes` for another limit.
+  - 0009: steps up to 60 minutes apart are one site change. Change `site_changes.step_window_minutes`.
+  - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds the true time.
+  - 0005: the alarm names, listed in `docs/operating_docs/PUMP_CODES.md`.
+- Would help: three days you know well, compared by eye with t:connect after the download.
+- For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Your notes stopped partway, so add anything it doesn't cover.
+
 ## Metrics
 
 - Undecided: are the definitions in `docs/decisions/0200` to `0208` right? They are marked proposed and the code already follows them. To settle: read them, then mark each accepted or say what to change. The two most open to opinion are 0200 (values beyond 40 to 400 are counted as 40 or 400, not dropped) and 0206 (a meal needs entered carbs, so an override without carbs is not a meal).
