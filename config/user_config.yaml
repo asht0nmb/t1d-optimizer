@@ -2,6 +2,19 @@ ingestion:
   timezone: "America/Los_Angeles"
   chunk_days: 30
   overlap_days: 1
+  # Pump clock: an offset within `tolerance` minutes of a multiple of `snap`
+  # minutes is taken to be that multiple (clocks are set by hand).
+  clock_snap_minutes: 15
+  clock_snap_tolerance_minutes: 10
+
+# A gap is this many minutes or more between two CGM readings. 15 means at
+# least two five-minute readings are missing.
+cgm_gaps:
+  min_minutes: 15
+
+# Cartridge, tubing and cannula steps this close together are one site change.
+site_changes:
+  step_window_minutes: 60
 
 bg_targets:
   low: 70
@@ -29,8 +42,24 @@ anomaly_detection:
   # sooner, raise it to require longer sustained flatness.
   flatline_consecutive_intervals: 12
 
+# Metric suite (core/metrics). Reasons for each value: docs/decisions/0200 to 0207.
+metrics:
+  sensor_low: 40                      # readings below this count as this
+  sensor_high: 400                    # readings above this count as this
+  duplicate_window_seconds: 150       # two readings closer than this are one
+  interpolate_max_gap_minutes: 15     # longer CGM gaps are never filled
+  day_min_coverage_pct: 70            # CGM needed for a day to count in daily averages
+  agp_min_days_per_bin: 5             # fewer days than this marks an AGP bin as sparse
+  basal_max_hold_minutes: 15          # a basal rate with no newer record counts this long
+  insulin_day_min_known_pct: 95       # basal record needed for a day to count
+  meal_merge_minutes: 30              # carb entries this close are one meal
+  meal_window_minutes: 180            # how long after a meal the response is read
+  meal_baseline_max_age_minutes: 15   # oldest reading usable as the starting glucose
+  meal_min_coverage_pct: 70           # CGM needed after a meal
+  meal_min_count: 5                   # meals needed before a summary is shown
+
 site_change_detection:
-  # Minutes after a BatteryShutdownAlarm during which a logged site_change is
+  # Minutes after a battery shutdown alarm during which a logged site_change is
   # presumed to be a firmware-forced cartridge/tubing refill, not a real site
   # rotation. See docs/operating_docs/DATA_NOTES.md §2.
   forced_window_minutes: 120
@@ -39,7 +68,7 @@ site_change_detection:
   # is treated as a genuine site change even after a pump-death restart.
   # Placeholder; dial in as more cartridge fills are observed.
   cartridge_real_fill_threshold: 220
-  # Maximum gap between consecutive OcclusionAlarm activations that still
+  # Maximum gap between consecutive occlusion alarms (2 or 26) that still
   # belong to the same site-failure cluster. See docs/operating_docs/DATA_NOTES.md §1.
   occlusion_cluster_window_minutes: 180
   # Minimum number of activated occlusions required to emit a cluster into

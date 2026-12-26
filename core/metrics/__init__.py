@@ -19,8 +19,8 @@ from core.metrics.cgm_metrics import (
     time_in_range,
 )
 from core.metrics.report import CgmReport, ReportWindow, compute_cgm_report
-from core.metrics.risk_indices import gri, hbgi, lbgi
-from core.metrics.variability import conga, j_index, mage, modd
+from core.metrics.risk_indices import adrr, gri, hbgi, lbgi
+from core.metrics.variability import conga, gvp, j_index, mag, mage, modd
 from core.metrics.windows import (
     active_time,
     local_day_bounds,
@@ -48,11 +48,14 @@ __all__ = [
     "lbgi",
     "hbgi",
     "gri",
+    "adrr",
     # variability
     "j_index",
     "modd",
     "conga",
     "mage",
+    "mag",
+    "gvp",
     # report
     "CgmReport",
     "ReportWindow",

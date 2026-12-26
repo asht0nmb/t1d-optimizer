@@ -4,8 +4,7 @@ Runs after `builders.build_all` to add derived columns and helper tables
 that the detection engine depends on. Every function is a pure transform
 over normalized DataFrames — no API calls, no I/O.
 
-See `docs/operating_docs/DATA_NOTES.md` and
-`docs/plans/2026-04-20-enrichment-and-detection-v1.md` for motivation.
+Tables that combine several rows into one live in :mod:`ingestion.derive`.
 """
 
 from __future__ import annotations
@@ -16,6 +15,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from core.alarm_registry import OCCLUSION_NAMES
+from core.bolus_labels import OVERRIDE_EPSILON_UNITS, add_bolus_labels
 from detection.config import get_config as _get_app_config
 from detection.config import load_config as _load_app_config
 
@@ -35,65 +36,42 @@ def load_config(path: Path | None = None) -> dict:
         return _get_app_config().raw
     return _load_app_config(path).raw
 
-# Insulin-unit tolerance for override_delta sign classification.
-# Covers float noise from Msg3 fractional unit reporting.
-_OVERRIDE_EPSILON = 0.01
+BATTERY_SHUTDOWN = "battery_shutdown_alarm"
 
 
 def enrich_requests_df(df: pd.DataFrame) -> pd.DataFrame:
-    """Derive `bolus_category` and `override_delta` on a requests frame.
+    """Add the independent bolus labels, and the old single category.
 
-    Categories (see DATA_NOTES §3):
-      - `auto_correction`: Control-IQ automated correction (no food)
-      - `user_meal`: user bolus covering carbs only
-      - `user_meal_and_correction`: user bolus with food + correction
-      - `user_correction_only`: user correction bolus (no carbs)
-      - `override_up` / `override_down`: user changed the calculated dose
-      - `unknown`: undiscernible (empty row, unexpected bolus_source)
-
-    `override_delta = total_requested - (food_insulin + correction_insulin)`
-    when `bolus_source == "override"`, else NaN. Positive = dose increased.
+    ``bolus_category`` picks one word per bolus, so ``override_up`` hides any
+    meal or correction inside it. It stays for old readers; new code uses the
+    labels from :mod:`core.bolus_labels`.
     """
-    new_columns = ["bolus_category", "override_delta"]
-
-    if df.empty:
-        out = df.copy()
-        out["bolus_category"] = pd.Series(dtype="object")
-        out["override_delta"] = pd.Series(dtype="float64")
-        return out
-
-    out = df.copy()
-    food = out["food_insulin"].fillna(0.0)
-    corr = out["correction_insulin"].fillna(0.0)
-    total = out["total_requested"].fillna(0.0)
-    source = out["bolus_source"]
-
-    delta = total - (food + corr)
-
-    categories: list[str] = []
-    for src, c, f, k, d in zip(
-        source.tolist(),
-        out["carbs_g"].fillna(0).tolist(),
-        food.tolist(),
-        corr.tolist(),
-        delta.tolist(),
-    ):
-        categories.append(_categorize(src, c, f, k, d))
-
-    out["bolus_category"] = categories
-    out["override_delta"] = delta.where(source == "override", other=float("nan"))
-
-    # Preserve original column order + new derived columns at the end.
-    return out[[*df.columns, *new_columns]]
+    out = add_bolus_labels(df)
+    num = {
+        col: pd.to_numeric(out[col], errors="coerce").fillna(0.0)
+        for col in ("carbs_g", "food_insulin", "correction_insulin", "total_requested")
+    }
+    delta = num["total_requested"] - (num["food_insulin"] + num["correction_insulin"])
+    out["bolus_category"] = pd.Series(
+        [
+            _categorize(*row)
+            for row in zip(
+                out["bolus_source"], num["carbs_g"], num["food_insulin"],
+                num["correction_insulin"], delta,
+            )
+        ],
+        index=out.index, dtype="object",
+    )
+    return out
 
 
 def _categorize(src: str, carbs: float, food: float, correction: float, delta: float) -> str:
     if src == "auto":
         return "auto_correction"
     if src == "override":
-        if delta > _OVERRIDE_EPSILON:
+        if delta > OVERRIDE_EPSILON_UNITS:
             return "override_up"
-        if delta < -_OVERRIDE_EPSILON:
+        if delta < -OVERRIDE_EPSILON_UNITS:
             return "override_down"
         # Override that net-zero'd out: fall back to the user-branch semantics.
         return _user_branch(carbs, food, correction)
@@ -124,12 +102,12 @@ def enrich_events_df(
     alarms_df: pd.DataFrame | None,
     config: dict,
 ) -> pd.DataFrame:
-    """Tag firmware-forced site changes after a `BatteryShutdownAlarm`.
+    """Tag firmware-forced site changes after a battery shutdown alarm.
 
     Adds a `forced_by_alarm` column to `events_df`:
       - `True` if `event_type == "site_change"` falls inside
         `[shutdown_ts, shutdown_ts + forced_window_minutes]` of any activated
-        `BatteryShutdownAlarm`, subject to the cartridge volume override below.
+        battery shutdown alarm, subject to the cartridge volume override below.
       - `False` for site_change rows outside that window (or when no such
         alarm exists).
       - `pd.NA` for non-site_change rows.
@@ -156,7 +134,7 @@ def enrich_events_df(
         return out
 
     shutdowns = alarms_df.loc[
-        (alarms_df["alarm_name"] == "BatteryShutdownAlarm")
+        (alarms_df["alarm_name"] == BATTERY_SHUTDOWN)
         & (alarms_df["action"] == "activated"),
         "timestamp",
     ].tolist()
@@ -229,9 +207,9 @@ def build_site_issues_df(
     events_df: pd.DataFrame,
     config: dict,
 ) -> pd.DataFrame:
-    """Cluster `OcclusionAlarm` activations into suspected site-failure episodes.
+    """Cluster occlusion activations (alarms 2 and 26) into suspected site-failure episodes.
 
-    A cluster is a run of activated `OcclusionAlarm` rows within
+    A cluster is a run of activated occlusion rows within
     `occlusion_cluster_window_minutes` of the previous alarm. Only clusters
     with `occlusion_count >= min_occlusions_for_cluster` are emitted
     (per DATA_NOTES §1: a single isolated occlusion is not clinically
@@ -252,7 +230,7 @@ def build_site_issues_df(
         return empty
 
     occl = alarms_df[
-        (alarms_df["alarm_name"] == "OcclusionAlarm")
+        alarms_df["alarm_name"].isin(OCCLUSION_NAMES)
         & (alarms_df["action"] == "activated")
     ].sort_values("timestamp")
     if occl.empty:
@@ -338,137 +316,24 @@ def _empty_site_issues() -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# CGM out-of-range episodes → cgm_gaps (DATA_ISSUES #6)
-# ---------------------------------------------------------------------------
-
-_CGM_GAPS_COLUMNS = [
-    "start_ts",
-    "end_ts",
-    "duration_minutes",
-    "pump_serial",
-    "ongoing",
-]
-
-
-def build_cgm_gaps_df(alarms_df: pd.DataFrame | None) -> pd.DataFrame:
-    """Pair `cgm_out_of_range` activated/cleared rows into sensor-blind episodes.
-
-    Detection code uses these windows to exclude periods where Control-IQ had
-    no CGM signal (and therefore couldn't dose / adjust). The pairing mirrors
-    `build_suspension_df`: maintain one open `activated` event; when a
-    `cleared` arrives, pair them. A second `activated` without an intervening
-    `cleared` force-closes the prior episode at the new activation timestamp
-    and logs a warning. A trailing unpaired `activated` is emitted with
-    `end_ts = NaT`, `duration_minutes = NaN`, `ongoing = True`.
-    """
-    empty = _empty_cgm_gaps()
-    if alarms_df is None or alarms_df.empty:
-        return empty
-
-    gap_alarms = alarms_df[alarms_df["alarm_name"] == "cgm_out_of_range"]
-    if gap_alarms.empty:
-        return empty
-
-    gap_alarms = gap_alarms.sort_values("timestamp")
-
-    episodes: list[dict] = []
-    current: pd.Series | None = None
-
-    for _, row in gap_alarms.iterrows():
-        action = row["action"]
-        ts_ = row["timestamp"]
-        if action == "activated":
-            if current is not None:
-                logger.warning(
-                    "Double-activated cgm_out_of_range at %s; closing prior "
-                    "unpaired episode started at %s",
-                    ts_,
-                    current["timestamp"],
-                )
-                episodes.append(_closed_gap(current, ts_))
-            current = row
-        elif action == "cleared":
-            if current is None:
-                logger.warning(
-                    "Unpaired cgm_out_of_range cleared at %s; skipping", ts_
-                )
-                continue
-            episodes.append(_closed_gap(current, ts_))
-            current = None
-        # Any other action (e.g. "ack") is ignored — sensor-blind state is
-        # defined by activated/cleared transitions only.
-
-    if current is not None:
-        episodes.append({
-            "start_ts": current["timestamp"],
-            "end_ts": pd.NaT,
-            "duration_minutes": float("nan"),
-            "pump_serial": current["pump_serial"],
-            "ongoing": True,
-        })
-
-    if not episodes:
-        return empty
-
-    return pd.DataFrame(episodes, columns=_CGM_GAPS_COLUMNS)
-
-
-def _closed_gap(activated_row: pd.Series, end_ts: pd.Timestamp) -> dict:
-    start_ts = activated_row["timestamp"]
-    dur = (end_ts - start_ts).total_seconds() / 60.0
-    return {
-        "start_ts": start_ts,
-        "end_ts": end_ts,
-        "duration_minutes": dur,
-        "pump_serial": activated_row["pump_serial"],
-        "ongoing": False,
-    }
-
-
-def _empty_cgm_gaps() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "start_ts": pd.Series(dtype="datetime64[ns, UTC]"),
-            "end_ts": pd.Series(dtype="datetime64[ns, UTC]"),
-            "duration_minutes": pd.Series(dtype="float64"),
-            "pump_serial": pd.Series(dtype="object"),
-            "ongoing": pd.Series(dtype="bool"),
-        },
-        columns=_CGM_GAPS_COLUMNS,
-    )
-
-
-# ---------------------------------------------------------------------------
 # Top-level orchestrator
 # ---------------------------------------------------------------------------
 
 def enrich_all(frames: dict[str, pd.DataFrame], config: dict) -> dict[str, pd.DataFrame]:
-    """Apply all enrichment steps to a dict of normalized frames.
+    """Add labels and derived tables to one set of frames.
 
-    Returns a new dict; does not mutate the input dict or its frames.
-    Missing frames are tolerated — callers may pass partial dicts for testing.
+    Returns a new dict; the input is not changed. Missing frames are fine. The
+    derived tables only see the rows passed in, so callers that store data
+    rebuild them with :func:`ingestion.derive.rebuild_derived`.
     """
-    out = dict(frames)
-    site_cfg = config.get("site_change_detection", {})
+    from .derive import derive_tables  # derive imports from this module
 
+    out = dict(frames)
     if "requests" in out:
         out["requests"] = enrich_requests_df(out["requests"])
-
     if "events" in out:
         out["events"] = enrich_events_df(
-            out["events"],
-            out.get("alarms"),
-            site_cfg,
+            out["events"], out.get("alarms"), config.get("site_change_detection", {})
         )
-
-    # Site issues depend on events already carrying `forced_by_alarm`, so this
-    # must run after enrich_events_df.
-    if "alarms" in out:
-        out["site_issues"] = build_site_issues_df(
-            out["alarms"],
-            out.get("events", pd.DataFrame()),
-            site_cfg,
-        )
-        out["cgm_gaps"] = build_cgm_gaps_df(out.get("alarms"))
-
+    out.update(derive_tables(out, config))
     return out

@@ -83,7 +83,7 @@ def active_time(
         mask = (ts >= since_utc) & (ts < until_utc)
         n_readings = int(mask.sum())
 
-    active_pct = 100.0 * n_readings / expected if expected > 0 else 0.0
+    active_pct = min(100.0 * n_readings / expected, 100.0) if expected > 0 else 0.0
     return n_readings, expected, active_pct
 
 
