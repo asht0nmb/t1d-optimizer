@@ -25,6 +25,9 @@ from tconnectsync.eventparser.events import (
     LidPumpingSuspended,
 )
 
+from core.cgm_quality import clean_cgm
+from core.field_labels import FIELDS
+from core.schema import DERIVED_TABLES, TABLES
 from ingestion.builders import (
     build_all,
     build_basal_df,
@@ -193,7 +196,7 @@ class TestBuildCgmDf:
         events = [_cgm(dt1, 150, 1), _cgm(dt2, 160, 2)]
         df = build_cgm_df(events, SERIAL)
         assert len(df) == 2
-        assert list(df.columns) == ["timestamp", "bg_mgdl", "backfilled", "sensor_timestamp", "pump_serial", "seqnum"]
+        assert list(df.columns) == [f.name for f in FIELDS["cgm"]]
         assert df.iloc[0]["bg_mgdl"] == 150
         assert df.iloc[1]["bg_mgdl"] == 160
 
@@ -209,7 +212,7 @@ class TestBuildCgmDf:
     def test_empty_list(self):
         df = build_cgm_df([], SERIAL)
         assert df.empty
-        assert list(df.columns) == ["timestamp", "bg_mgdl", "backfilled", "sensor_timestamp", "pump_serial", "seqnum"]
+        assert list(df.columns) == [f.name for f in FIELDS["cgm"]]
 
     def test_non_cgm_events_ignored(self):
         events = [_bolus_completed(datetime(2026, 3, 20, 10, 0, tzinfo=PST), 2.0, 1)]
@@ -246,13 +249,13 @@ class TestBuildCgmDf:
         assert df.iloc[0]["backfilled"] == False
 
     def test_backfill_stores_pump_received_time(self):
-        """For backfills, sensor_timestamp stores the pump-received time (eventTimestamp)."""
+        """For backfills, received_timestamp stores the pump-received time (eventTimestamp)."""
         dt_event = datetime(2026, 3, 20, 10, 0, tzinfo=PST)
         dt_sensor = datetime(2026, 3, 20, 9, 50, tzinfo=PST)
         events = [_cgm_backfill(dt_event, dt_sensor, 120, seq=100)]
         df = build_cgm_df(events, SERIAL)
         assert df.iloc[0]["timestamp"] == dt_sensor  # sensor time is primary
-        assert df.iloc[0]["sensor_timestamp"] == dt_event  # pump-received is secondary
+        assert df.iloc[0]["received_timestamp"] == dt_event  # pump-received is secondary
 
     def test_seqnum_column_present(self):
         """seqnum column exists and has correct value."""
@@ -306,8 +309,8 @@ class TestBuildCgmDf:
         # Must be tz-aware and equal to dt_sensor in wall-clock + offset.
         assert ts.tzinfo is not None
         assert ts == dt_sensor
-        # sensor_timestamp keeps the pump-received wall clock.
-        assert df.iloc[0]["sensor_timestamp"] == dt_event
+        # received_timestamp keeps the pump-received wall clock.
+        assert df.iloc[0]["received_timestamp"] == dt_event
 
     def test_backfill_int_egvtimestamp_zero_falls_back_to_event_time(self):
         """A zero (or missing) egvTimeStamp on a backfilled row is sentinel
@@ -323,14 +326,14 @@ class TestBuildCgmDf:
         df = build_cgm_df([e], SERIAL)
         assert df.iloc[0]["timestamp"] == dt_event
 
-    def test_stale_reading_dropped(self):
-        """Two readings 1s apart (different seqnums): keep first, drop stale second."""
+    def test_readings_one_second_apart_are_both_kept(self):
+        """The table holds what the pump logged; core.cgm_quality picks one."""
         dt1 = datetime(2026, 3, 20, 12, 3, 15, tzinfo=PST)
         dt2 = datetime(2026, 3, 20, 12, 3, 16, tzinfo=PST)
         events = [_cgm(dt1, 344, seq=50), _cgm(dt2, 136, seq=51)]
         df = build_cgm_df(events, SERIAL)
-        assert len(df) == 1
-        assert df.iloc[0]["bg_mgdl"] == 344
+        assert df["bg_mgdl"].tolist() == [344, 136]
+        assert clean_cgm(df)["bg_mgdl"].tolist() == [344]
 
     def test_normal_5min_spacing_preserved(self):
         """Two readings 5 minutes apart: both kept."""
@@ -519,11 +522,13 @@ class TestBuildSuspensionDf:
         assert pd.isna(df.iloc[0]["resume_timestamp"])
         assert math.isnan(df.iloc[0]["duration_minutes"])
 
-    def test_orphan_resume_ignored(self):
+    def test_orphan_resume_kept_without_a_length(self):
         t0 = datetime(2026, 3, 20, 10, 0, tzinfo=PST)
         events = [_resume(t0)]
         df = build_suspension_df(events, SERIAL)
-        assert df.empty
+        assert df["pairing_status"].tolist() == ["resume_only"]
+        assert df["resume_timestamp"].tolist() == [t0]
+        assert math.isnan(df.iloc[0]["duration_minutes"])
 
     def test_out_of_order_timestamps_sorted(self):
         """Resume before suspend in list, but correct after sort by timestamp."""
@@ -576,8 +581,8 @@ class TestBuildSuspensionDf:
         ]
         df = build_suspension_df(events, SERIAL)
         assert len(df) == 1
-        assert df.iloc[0]["alarm_id"] == 2
-        assert df.iloc[0]["alarm_name"] == "OcclusionAlarm"
+        assert df.iloc[0]["cause_id"] == 2
+        assert df.iloc[0]["cause_name"] == "occlusion_alarm"
 
     def test_no_alarm_at_timestamp_yields_nan(self):
         """Alarm-caused suspend with no matching LidAlarmActivated gets NaN."""
@@ -586,8 +591,8 @@ class TestBuildSuspensionDf:
         events = [_suspend(t0, reason_raw=1), _resume(t1)]
         df = build_suspension_df(events, SERIAL)
         assert len(df) == 1
-        assert math.isnan(df.iloc[0]["alarm_id"])
-        assert df.iloc[0]["alarm_name"] is None
+        assert pd.isna(df.iloc[0]["cause_id"])
+        assert pd.isna(df.iloc[0]["cause_name"])
 
     def test_user_suspend_no_alarm_enrichment(self):
         """User-initiated suspend at same timestamp as alarm: no enrichment."""
@@ -600,8 +605,8 @@ class TestBuildSuspensionDf:
         ]
         df = build_suspension_df(events, SERIAL)
         assert len(df) == 1
-        assert math.isnan(df.iloc[0]["alarm_id"])
-        assert df.iloc[0]["alarm_name"] is None
+        assert pd.isna(df.iloc[0]["cause_id"])
+        assert pd.isna(df.iloc[0]["cause_name"])
 
 
 # ===========================================================================
@@ -617,7 +622,7 @@ class TestBuildEventsDf:
         assert len(df) == 1
         assert df.iloc[0]["event_type"] == "mode_change"
         assert df.iloc[0]["event_subtype"] == "exercising"
-        assert df.iloc[0]["previous_mode"] == "normal"
+        assert df.iloc[0]["previous_state"] == "normal"
 
     def test_site_change_cannula(self):
         dt = datetime(2026, 3, 20, 9, 0, tzinfo=PST)
@@ -652,8 +657,9 @@ class TestBuildAll:
             _bolus_completed(datetime(2026, 3, 20, 12, 0, tzinfo=PST), 3.0, 1),
         ]
         result = build_all(events, SERIAL)
-        expected_keys = {"cgm", "bolus", "requests", "basal", "suspension", "events", "alarms"}
-        assert set(result.keys()) == expected_keys
+        # Settings come from the pump list, the rest from ingestion.derive.
+        later = {"pump_settings", *DERIVED_TABLES} - {"suspension"}
+        assert set(result.keys()) == set(TABLES) - later
 
     def test_unknown_event_logged(self, caplog):
         """An event not in _HANDLED_TYPES should produce a warning log."""

@@ -125,9 +125,17 @@ def build_segments(
 
 
 class PumpClock:
-    """Convert ``(wall time, seqnum)`` to a UTC instant for one pump."""
+    """Convert ``(wall time, seqnum)`` to a UTC instant for one pump.
 
-    def __init__(self, segments: Iterable[ClockSegment] = ()) -> None:
+    ``home_timezone`` is the label for wall times. Without it they keep the
+    zone they came with, which tconnectsync takes from an environment variable
+    that defaults to New York.
+    """
+
+    def __init__(
+        self, segments: Iterable[ClockSegment] = (), home_timezone: str | None = None
+    ) -> None:
+        self._home = ZoneInfo(home_timezone) if home_timezone else None
         self.segments = sorted(segments, key=lambda s: s.start_seqnum)
         self._starts = [s.start_seqnum for s in self.segments]
 
@@ -138,6 +146,10 @@ class PumpClock:
         if not self.segments or seqnum is None:
             return None
         return self.segments[bisect_right(self._starts, seqnum) - 1].utc_offset
+
+    def label(self, wall: datetime) -> datetime:
+        """The same clock reading, labelled with the home time zone."""
+        return wall if self._home is None else wall.replace(tzinfo=self._home)
 
     def to_utc(self, wall: datetime | None, seqnum: int | None) -> pd.Timestamp:
         """``NaT`` when the wall time, the seqnum or the clock is unknown."""

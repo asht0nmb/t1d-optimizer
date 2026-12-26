@@ -13,7 +13,7 @@ from datetime import date, datetime
 import pandas as pd
 
 from apps.personal.cron.live_health import LiveSummary
-from core.bolus_categories import FOOD_CARRYING as _FOOD_CARRYING
+from core.bolus_labels import is_meal
 from core.metrics.cgm_metrics import time_in_range
 
 DISCLAIMER = "Observations only — not medical advice."
@@ -64,9 +64,8 @@ def build_day_digest(
     if (
         not requests.empty
         and "carbs_g" in requests.columns
-        and "bolus_category" in requests.columns
     ):
-        meals = requests[requests["bolus_category"].isin(_FOOD_CARRYING)]
+        meals = requests[is_meal(requests)]
         carbs = float(meals["carbs_g"].fillna(0).sum())
     else:
         carbs = 0.0

@@ -1,9 +1,8 @@
 """Daily insulin totals chart — bolus + basal bars per calendar day.
 
-Daily-total semantics mirror ``apps/web/lib/queries/insulin.ts`` so both
-shells report the same numbers: bolus = SUM(insulin_units) per day; basal
-= SUM(commanded_rate * 5 / 60) per day (the basal stream is 5-minute
-commanded-rate rows, so each row contributes rate/12 units).
+Bolus is the sum of delivered units per day. Basal comes from
+``ingestion.view_data.basal_by_day``, which counts nothing while the pump was
+suspended or had no basal record.
 """
 
 from __future__ import annotations
@@ -14,29 +13,27 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from apps.local.dates import iter_dates_in_window
+from ingestion.view_data import basal_by_day
 
 C_BOLUS = "#1565C0"
 C_BASAL = "#90A4AE"
 
-_BASAL_ROW_HOURS = 5.0 / 60.0  # 5-minute commanded-rate rows
-
 
 def _daily_totals(
-    df: pd.DataFrame, value_col: str, dates: list[date], per_row_factor: float = 1.0
+    df: pd.DataFrame, value_col: str, dates: list[date]
 ) -> list[float]:
-    """Sum ``value_col * per_row_factor`` per calendar day, zero-filled."""
+    """Sum ``value_col`` per calendar day, zero-filled."""
     if df.empty or "timestamp" not in df.columns or value_col not in df.columns:
         return [0.0] * len(dates)
     ts = pd.to_datetime(df["timestamp"])
-    sums = (
-        df[value_col].astype(float).mul(per_row_factor).groupby(ts.dt.date).sum()
-    )
+    sums = df[value_col].astype(float).groupby(ts.dt.date).sum()
     return [float(sums.get(d, 0.0)) for d in dates]
 
 
 def build_plotly_insulin_figure(
     bolus: pd.DataFrame,
     basal: pd.DataFrame,
+    suspension: pd.DataFrame | None = None,
     *,
     end_date: date,
     days: int = 30,
@@ -44,7 +41,9 @@ def build_plotly_insulin_figure(
     """Grouped daily bolus/basal totals for the trailing ``days`` window."""
     dates = iter_dates_in_window(end_date, days)
     bolus_y = _daily_totals(bolus, "insulin_units", dates)
-    basal_y = _daily_totals(basal, "commanded_rate", dates, _BASAL_ROW_HOURS)
+    basal_y = basal_by_day(
+        {"basal": basal, "suspension": suspension}, dates
+    )["units"].tolist()
 
     fig = go.Figure()
     for name, ys, color in (

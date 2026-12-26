@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ingestion import client
+from ingestion.raw_log import RawWindow
 
 PST = timezone(timedelta(hours=-8))
 
@@ -16,9 +17,18 @@ PST = timezone(timedelta(hours=-8))
 
 
 @pytest.fixture
-def fake_api():
-    """A MagicMock standing in for TandemSourceApi."""
-    return MagicMock()
+def fake_api(monkeypatch):
+    """A stand-in for TandemSourceApi whose ``pump_events`` mock is called once
+    per chunk. How a chunk is downloaded is covered in test_raw_log.py."""
+    api = MagicMock()
+    monkeypatch.setattr(
+        client, "fetch_window",
+        lambda a, device_id, start, end: RawWindow(
+            list(a.pump_events(device_id, min_date=start, max_date=end))
+        ),
+    )
+    monkeypatch.setattr(client, "parse_events", list)
+    return api
 
 
 @pytest.fixture
@@ -230,8 +240,9 @@ class TestFetchPumpEventsChunking:
         assert call.kwargs["min_date"] == "2026-01-01"
         assert call.kwargs["max_date"] == "2026-01-05"
 
-    def test_zero_length_range_produces_no_calls(self, fake_api):
-        """start == end ⇒ no chunks, no API calls, last_end is None."""
+    def test_single_day_range_is_fetched(self, fake_api):
+        """start == end is one day of data, so it needs one request."""
+        fake_api.pump_events.return_value = iter([])
         result = client.fetch_pump_events(
             fake_api,
             device_id=1,
@@ -241,9 +252,9 @@ class TestFetchPumpEventsChunking:
         )
         events, last_end = result.events, result.last_successful_end
 
-        assert fake_api.pump_events.call_count == 0
+        assert fake_api.pump_events.call_count == 1
         assert events == []
-        assert last_end is None
+        assert last_end == "2026-01-01"
 
     def test_final_chunk_clamped_to_end(self, fake_api):
         """chunk_days=30 but only 5 days left → last chunk max_date == end."""
@@ -269,19 +280,16 @@ class TestFetchPumpEventsChunking:
 
 
 class TestFetchPumpEventsApiCall:
-    def test_passes_fetch_all_event_types_true(self, fake_api):
-        fake_api.pump_events.return_value = iter([])
-
-        client.fetch_pump_events(
-            fake_api,
-            device_id=7,
-            start_date="2026-01-01",
-            end_date="2026-01-10",
-            pump_serial="SN1",
+    def test_an_event_returned_by_two_chunks_is_kept_once(self, fake_api):
+        shared = MagicMock(seqNum=5)
+        fake_api.pump_events.side_effect = [
+            iter([MagicMock(seqNum=4), shared]), iter([shared, MagicMock(seqNum=6)]),
+        ]
+        result = client.fetch_pump_events(
+            fake_api, device_id=1, start_date="2026-01-01", end_date="2026-02-15",
+            pump_serial="SN1", chunk_days=30,
         )
-
-        call = fake_api.pump_events.call_args
-        assert call.kwargs["fetch_all_event_types"] is True
+        assert [e.seqNum for e in result.events] == [4, 5, 6]
 
     def test_passes_device_id_positionally(self, fake_api):
         fake_api.pump_events.return_value = iter([])

@@ -21,9 +21,20 @@ helper, tightening types without changing output) do **not** bump.
 
 from __future__ import annotations
 
-PIPELINE_VERSION: int = 4
+PIPELINE_VERSION: int = 5
 
 PIPELINE_VERSION_CHANGELOG: dict[int, str] = {
+    5: (
+        "Corrected labels and restored dropped fields (schema v5, "
+        "docs/operating_docs/SCHEMA_V5.md). Renames sensor_timestamp, "
+        "insulin_at_suspend, previous_mode and the suspension cause columns; "
+        "alarm names follow core.alarm_registry. Adds timestamp_utc, which "
+        "undoes the pump's clock changes, and the rates, settings, status and "
+        "reason fields the builders used to discard. basal and suspension are "
+        "keyed on the pump's log position. Suspensions, gaps, site changes and "
+        "sensor sessions are derived from full history. Wall times are labelled "
+        "from config, not from TIMEZONE_NAME. v4 files need a full re-fetch."
+    ),
     4: (
         "Migrated from tconnectsync v2 (reportsfacade byte-level decode) to "
         "v3 (Tandem Source BFF JSON API) after Tandem's 2026-06-30 breaking "

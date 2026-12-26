@@ -9,25 +9,26 @@ Two modes — same helper so CLI commands and detection scripts never drift:
   **not** built in this mode — callers see whatever is on disk (or empty).
 
 * ``enriched``: load parquets, then fill in any missing enrichment in memory
-  (`bolus_category`, `override_delta`, `forced_by_alarm`, `site_issues`,
-  `cgm_gaps`). Mirrors the backfill that `scripts/run_detection.py` uses when
+  (bolus labels, `forced_by_alarm`, and the tables from `ingestion.derive`). Mirrors the backfill that `scripts/run_detection.py` uses when
   invoked against pre-enrichment parquets — the canonical implementation
   lives here and `run_detection._ensure_enriched` delegates.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from datetime import date, timedelta
 from typing import Literal
 
 import pandas as pd
 
 from detection.config import AppConfig, get_config
-from ingestion.enrich import (
-    build_cgm_gaps_df,
-    build_site_issues_df,
-    enrich_events_df,
-    enrich_requests_df,
-)
+from core.bolus_labels import BOLUS_LABEL_COLUMNS
+from core.insulin_delivery import basal_segments, basal_summary
+from core.relabel import relabel
+from core.schema import DERIVED_TABLES
+from ingestion.derive import derive_tables, upgrade_v4_frames
+from ingestion.enrich import enrich_events_df, enrich_requests_df
 from ingestion.storage import PARQUET_FILES, load_df
 
 ViewMode = Literal["original", "enriched"]
@@ -37,13 +38,9 @@ VIEW_MODES: tuple[ViewMode, ...] = ("original", "enriched")
 # `strip_enriched_columns` drops these in "original" mode so the projection is
 # stable regardless of what the parquet on disk happens to contain.
 ENRICHED_COLUMNS: dict[str, tuple[str, ...]] = {
-    "requests": ("bolus_category", "override_delta"),
+    "requests": ("bolus_category", *BOLUS_LABEL_COLUMNS),
     "events": ("forced_by_alarm",),
 }
-
-# Helper tables that only exist as a result of enrichment. In "original" mode
-# we don't build them; in "enriched" mode we backfill if missing.
-_ENRICHED_TABLES: tuple[str, ...] = ("site_issues", "cgm_gaps")
 
 
 def strip_enriched_columns(
@@ -68,37 +65,22 @@ def ensure_enriched(
     the absence of the derived column/table, so repeat calls are no-ops.
     Never mutates the input dict or its frames.
     """
-    out = dict(frames)
-    site_cfg = config.raw.get("site_change_detection", {})
-
-    requests = out.get("requests")
-    if (
-        requests is not None
-        and not requests.empty
-        and "bolus_category" not in requests.columns
-    ):
+    raw = config.raw
+    out = upgrade_v4_frames(frames, raw)
+    requests, events = out.get("requests"), out.get("events")
+    if requests is not None and not requests.empty and requests["bolus_category"].isna().all():
         out["requests"] = enrich_requests_df(requests)
-
-    events = out.get("events")
-    alarms = out.get("alarms")
-    if (
-        events is not None
-        and not events.empty
-        and "forced_by_alarm" not in events.columns
-    ):
-        out["events"] = enrich_events_df(events, alarms, site_cfg)
-
-    if out.get("site_issues") is None or out["site_issues"].empty:
-        if alarms is not None and not alarms.empty:
-            out["site_issues"] = build_site_issues_df(
-                alarms, out.get("events"), site_cfg
+    if events is not None and not events.empty:
+        steps = events["event_type"] == "site_change"
+        if events.loc[steps, "forced_by_alarm"].isna().any():
+            out["events"] = enrich_events_df(
+                events, out.get("alarms"), raw.get("site_change_detection", {})
             )
-        else:
-            out["site_issues"] = pd.DataFrame()
-
-    if out.get("cgm_gaps") is None or out["cgm_gaps"].empty:
-        out["cgm_gaps"] = build_cgm_gaps_df(alarms)
-
+            out.update(derive_tables(
+                {n: out[n] for n in ("events", "alarms") if n in out and not out[n].empty}, raw
+            ))
+    for name in DERIVED_TABLES:
+        out.setdefault(name, pd.DataFrame())
     return out
 
 
@@ -122,7 +104,7 @@ def load_frames(
         df = load_df(name)
         if df is None:
             df = pd.DataFrame()
-        frames[name] = df
+        frames[name] = relabel(name, df)
 
     if mode == "original":
         for name in list(frames):
@@ -132,3 +114,29 @@ def load_frames(
     if config is None:
         config = get_config()
     return ensure_enriched(frames, config)
+
+
+def basal_by_day(
+    frames: dict[str, pd.DataFrame],
+    days: Iterable[date],
+    config: AppConfig | None = None,
+) -> pd.DataFrame:
+    """Basal units, suspended minutes and unrecorded minutes per local day.
+
+    Every report and chart gets its basal total here, so they cannot disagree.
+    Indexed by date.
+    """
+    raw = (config or get_config()).raw
+    hold = raw["metrics"]["basal_max_hold_minutes"]
+    tz = raw["ingestion"]["timezone"]
+    basal, suspension = frames.get("basal"), frames.get("suspension")
+    if basal is not None and not basal.empty:
+        tz = basal["timestamp"].dt.tz or tz
+    rows = {}
+    for day in days:
+        start = pd.Timestamp(day).tz_localize(tz)
+        end = pd.Timestamp(day + timedelta(days=1)).tz_localize(tz)
+        rows[day] = basal_summary(
+            basal_segments(basal, suspension, start, end, max_hold_minutes=hold)
+        )
+    return pd.DataFrame.from_dict(rows, orient="index")

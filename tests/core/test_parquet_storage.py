@@ -21,6 +21,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from core.schema import TABLES
 from core.storage.parquet import (
     ALERTS_FILENAME,
     DETECTION_FILENAME,
@@ -47,7 +48,7 @@ def _cgm_df_one(ts: datetime) -> pd.DataFrame:
                 "timestamp": ts,
                 "bg_mgdl": 120,
                 "backfilled": False,
-                "sensor_timestamp": None,
+                "received_timestamp": None,
             }
         ]
     )
@@ -73,7 +74,7 @@ class TestOnDiskFileLayout:
     def test_parquet_files_mapping_matches_legacy(self):
         # Sentinel against accidental rename — the legacy callers and
         # the bootstrap script read this dict by name.
-        assert PARQUET_FILES == {
+        assert PARQUET_FILES.items() >= {
             "cgm": "cgm.parquet",
             "bolus": "bolus.parquet",
             "requests": "requests.parquet",
@@ -83,7 +84,8 @@ class TestOnDiskFileLayout:
             "alarms": "alarms.parquet",
             "site_issues": "site_issues.parquet",
             "cgm_gaps": "cgm_gaps.parquet",
-        }
+        }.items()
+        assert set(PARQUET_FILES) == set(TABLES)
 
 
 # ---------------------------------------------------------------------------
