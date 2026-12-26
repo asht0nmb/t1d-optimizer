@@ -47,7 +47,7 @@ export function PatternsView({ bundle }: { bundle: ReviewBundle }) {
               <tr className="border-b border-border">
                 <th className="w-1/4 py-2 pr-4 font-normal">Metric</th>
                 <th className="py-2 pr-4 text-right font-normal">This period</th>
-                {w.previous ? <><th className="hidden py-2 pr-4 text-right font-normal sm:table-cell">Before</th><th className="py-2 pr-6 text-right font-normal">Change</th></> : null}
+                {w.previous ? <><th className="hidden py-2 pr-4 text-right font-normal sm:table-cell">Before</th><th className="hidden py-2 pr-6 text-right font-normal md:table-cell">Change</th></> : null}
                 <th className="hidden w-1/2 py-2 font-normal md:table-cell">What it means</th>
               </tr>
             </thead>
@@ -80,13 +80,18 @@ function MetricRow({ m, before, change, compared }: { m: Metric; before: number 
     <tr className="border-b border-border align-top">
       <th scope="row" className="w-full py-2.5 pr-4 font-normal md:w-auto">
         {m.name}
-        <span className="mt-0.5 block text-base text-muted-foreground md:hidden">{about}</span>
+        <span className="mt-0.5 block text-base text-muted-foreground md:hidden">
+          {about}
+          {change?.verdict && change.change !== null && change.low !== null && change.high !== null ? (
+            <span className="figure-row block">Changed by {signed(change.change, m.digits)} ({signed(change.low, m.digits)} to {signed(change.high, m.digits)}). {verdictText[change.verdict]}.</span>
+          ) : null}
+        </span>
       </th>
       <td className="figure-row whitespace-nowrap py-2.5 pr-4 text-right font-semibold">{fixed(m.value, m.digits, short(m.unit))}</td>
       {compared ? (
         <>
           <td className="figure-row hidden whitespace-nowrap py-2.5 pr-4 text-right text-muted-foreground sm:table-cell">{fixed(before, m.digits, short(m.unit))}</td>
-          <td className="figure-row py-2.5 pr-6 text-right">
+          <td className="figure-row hidden py-2.5 pr-6 text-right md:table-cell">
             {change?.verdict && change.change !== null && change.low !== null && change.high !== null ? (
               <>
                 <span className={`whitespace-nowrap ${change.verdict === "within_usual_variation" ? "" : "font-semibold"}`}>{signed(change.change, m.digits)}</span>

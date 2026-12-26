@@ -55,14 +55,15 @@ export function FindingsView({ bundle }: { bundle: ReviewBundle }) {
       </div>
       {!doc ? <Panel title="Nothing to show yet"><p>{none} Export the review again once the insights package is installed.</p></Panel> : (
         <>
+          {doc.data_quality?.notes.map((n) => <p key={n} className="max-w-[70ch]">{n}</p>)}
           {doc.findings.length === 0 ? <Panel title="No repeating patterns"><p>No pattern repeated often enough to report.</p></Panel> : null}
           {doc.findings.map((f) => <FindingCard key={f.id} finding={f} doc={doc} timeZone={bundle.timezone} />)}
           {doc.not_enough_data.length > 0 ? (
             <Panel title="Looked for, but not enough data" note="These questions were checked and left unanswered.">
               <dl className="space-y-3">
                 {doc.not_enough_data.map((x) => (
-                  <div key={x.kind}>
-                    <dt className="font-semibold">{sentence(x.kind)}</dt>
+                  <div key={x.id}>
+                    <dt className="font-semibold">{sentence(x.id.replace(".", ", "))}</dt>
                     <dd>{x.reason}</dd>
                   </div>
                 ))}
@@ -76,7 +77,7 @@ export function FindingsView({ bundle }: { bundle: ReviewBundle }) {
                 : `The wording was written by ${doc.narrative.author} and checked against the figures.`
               : null}{" "}
             {doc.narrative && doc.narrative.withheld_count > 0
-              ? `${doc.narrative.withheld_count} ${doc.narrative.withheld_count === 1 ? "sentence was" : "sentences were"} removed because a number in it could not be traced to the data.`
+              ? `${doc.narrative.withheld_count} ${doc.narrative.withheld_count === 1 ? "sentence was" : "sentences were"} replaced with a template because the wording could not be checked against the data.`
               : null}
           </p>
         </>
@@ -92,6 +93,7 @@ function FindingCard({ finding: f, doc, timeZone }: { finding: Finding; doc: Fin
   return (
     <Panel title={f.title} action={<span className="text-muted-foreground">Evidence: {sentence(f.strength).toLowerCase()}</span>}>
       <p className="max-w-[70ch] text-lg">{words(doc, f)}</p>
+      {f.settings_in_effect ? <p className="mt-3 max-w-[70ch]">{f.settings_in_effect}</p> : null}
       {f.caveats.length > 0 ? (
         <ul className="mt-3 max-w-[70ch] list-disc space-y-1 pl-5 text-muted-foreground">
           {f.caveats.map((c) => <li key={c}>{c}</li>)}
@@ -143,7 +145,7 @@ function FindingCard({ finding: f, doc, timeZone }: { finding: Finding; doc: Fin
                   <tr key={id} className="border-b border-border align-top">
                     <td className="py-1.5 pr-4">{x.label}</td>
                     <td className="figure-row whitespace-nowrap py-1.5 pr-4 text-right font-semibold">{x.display}</td>
-                    <td className="figure-row py-1.5 pr-4 text-right">{x.n ?? "Not given"}</td>
+                    <td className="figure-row py-1.5 pr-4 text-right">{x.n === null ? "Not given" : `${x.n} ${x.n_unit ?? ""}`}</td>
                     <td className="py-1.5 text-muted-foreground">{x.method ?? x.source ?? "Not given"}</td>
                   </tr>
                 ))}
