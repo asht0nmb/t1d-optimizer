@@ -78,7 +78,7 @@ Average-error models do worst exactly where it matters: when glucose ends up bel
 | Trees 10th-percentile forecast | 0.73 to 0.74 | 0.48 to 0.49 |
 | Trees classifier for a low | 0.78 to 0.80 | 0.64 |
 
-A point forecast ranks lows worse than current glucose alone. A classifier trained for lows ranks them clearly better. This is retrospective scoring, not an alert.
+A point forecast ranks lows worse than current glucose alone. A classifier trained for lows ranks them clearly better. The held-out 2026 half-years agree: classifier 0.79 to 0.81 at 30 minutes and 0.67 to 0.69 at 60, against 0.72 to 0.75 and 0.57 to 0.61 for current glucose. This is retrospective scoring, not an alert.
 
 ## Retrospective patterns
 
@@ -88,11 +88,24 @@ The comparison with a trailing median, rather than zero, is there because the un
 
 `forecasting/patterns.py` (record 0305): time-of-day blocks over a 28-day window, tested by shuffling block labels within each day and holding the set to a 5% false-discovery rate. Built so that "the worst of eight blocks" is not reported as a finding when it is only the largest of eight noisy numbers. On recent windows it finds overnight and evening blocks differing from mornings in mean glucose and time above 180; some windows show nothing significant, which is the point of testing.
 
+### Glucose by day of infusion-set wear
+
+`forecasting/site_age.py` (record 0306) compares each set only with its own first day, balances time of day, and drops the 12 hours before each change. That last step matters: a set is often changed because it is failing, and keeping those hours roughly doubled the apparent wear effect on stored data. With them dropped, a rise on the second day of wear remains and its interval excludes zero for both the cannula and tubing events. The size is in the private findings file, since it is a personal health statistic.
+
+### Day-level drift outside meals
+
+`forecasting/drift.py` (record 0307) is oref's autosens idea without the dosing parts. On stored data a day's value barely predicts the next day's (correlation about 0.1) and a week's predicts the next week's only weakly (about 0.2). So a daily "sensitivity" number would mostly be noise here, and none is reported as one. Weekly values may still be useful as context.
+
+### Likely meals behind zero-carb override boluses
+
+`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. The rule fires on most logged meals and on few corrections, and the override rate falls between them. The share of overrides that look like meals, with its bootstrap interval and a check by starting glucose, is in the private findings file. Only about one in six overrides is isolated enough to score.
+
 ## What is not done
 
-- Labels: carbs and bolus source come from the current tables. The override boluses without carbs, which may be meals, are counted as insulin but not as carbs.
+- Labels: carbs and bolus source come from the current tables. The override boluses without carbs are counted as insulin but not as carbs. Record 0308 flags the likely meals among them but the forecasting features don't use the flag yet.
 - Clock changes inside the active pump's history are only caught when they duplicate hours. A forward change shifts time-of-day features for its stretch.
 - Pump-reported IOB every five minutes and the profile and algorithm basal rates arrive with the data re-pull. The IOB check and the basal baseline (a 7-day trailing median today) should then be redone against them.
+- Forced cartridge and tubing fills after a battery shutdown are not yet removed from the site-change events.
 - No deep learning was tried. GLYFE and the Prendin paper both found little accuracy gain over well-fed simpler models, and the direction problem is worse there.
 
 ## Reproducing

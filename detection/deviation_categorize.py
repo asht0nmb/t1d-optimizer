@@ -54,7 +54,7 @@ explain this deviation," not "which pump-profile knob should change."
 
 CATEGORIES
 ----------
-* ``meal_explained``    — a food-carrying bolus (``FOOD_CARRYING``) is
+* ``meal_explained``    — a food-carrying bolus (carbs entered) is
                            active nearby; the deviation is plausibly carb
                            absorption already known to the system.
 * ``user_correction_explained`` / ``auto_correction_explained`` — a
@@ -97,7 +97,8 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 
-from core.bolus_categories import CORRECTION_CATEGORIES, FOOD_CARRYING
+from core.bolus_categories import correction_rows
+from core.bolus_labels import is_meal
 
 __all__ = ["CategorizeConfig", "categorize_deviations"]
 
@@ -151,19 +152,19 @@ class CategorizeConfig:
     algorithm_lookback_minutes: float = 15.0
 
 
-def _bolus_category_nearby(
+def _any_nearby(
     ts: pd.Timestamp,
     requests_df: pd.DataFrame,
-    categories: frozenset[str],
+    matches: pd.Series | None,
     lookback: timedelta,
     lookahead: timedelta,
 ) -> bool:
-    if requests_df is None or requests_df.empty or "bolus_category" not in requests_df.columns:
+    if requests_df is None or matches is None:
         return False
     window = requests_df[
         (requests_df["timestamp"] >= ts - lookback)
         & (requests_df["timestamp"] <= ts + lookahead)
-        & (requests_df["bolus_category"].isin(categories))
+        & matches
     ]
     return not window.empty
 
@@ -209,6 +210,12 @@ def categorize_deviations(
     bolus_lookahead = timedelta(minutes=config.bolus_lookahead_minutes)
     algo_lookback = timedelta(minutes=config.algorithm_lookback_minutes)
 
+    meals = corrections = auto = None
+    if requests_df is not None and not requests_df.empty:
+        meals = is_meal(requests_df)
+        corrections = correction_rows(requests_df)
+        auto = corrections & (requests_df["bolus_category"] == "auto_correction")
+
     categories: list[str] = []
     for row in deviation_df.itertuples(index=False):
         dev = getattr(row, "deviation_5m")
@@ -220,14 +227,14 @@ def categorize_deviations(
         if abs(dev) <= config.noise_band_mgdl:
             categories.append(CAT_BASELINE)
             continue
-        if _bolus_category_nearby(ts, requests_df, FOOD_CARRYING, bolus_lookback, bolus_lookahead):
+        if _any_nearby(ts, requests_df, meals, bolus_lookback, bolus_lookahead):
             categories.append(CAT_MEAL)
             continue
-        if _bolus_category_nearby(ts, requests_df, {"auto_correction"}, bolus_lookback, bolus_lookahead):
+        if _any_nearby(ts, requests_df, auto, bolus_lookback, bolus_lookahead):
             categories.append(CAT_AUTO_CORRECTION)
             continue
-        if _bolus_category_nearby(
-            ts, requests_df, CORRECTION_CATEGORIES - {"auto_correction"}, bolus_lookback, bolus_lookahead
+        if _any_nearby(
+            ts, requests_df, corrections & ~auto if corrections is not None else None, bolus_lookback, bolus_lookahead
         ):
             categories.append(CAT_USER_CORRECTION)
             continue

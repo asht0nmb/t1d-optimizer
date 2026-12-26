@@ -72,6 +72,33 @@ def main():
         help="Launch the local Streamlit dashboard (apps/local)",
     )
 
+    review_parser = sub.add_parser(
+        "review",
+        help="Export a review of recent weeks and open it in the web dashboard",
+    )
+    review_parser.add_argument("--demo", action="store_true", help="Open the synthetic demo instead of your own data")
+    review_parser.add_argument("--end", help="Last day of the review (YYYY-MM-DD). Default: the last day with readings")
+    review_parser.add_argument("--days", type=int, default=28, help="Length of the review in days (default 28)")
+    review_parser.add_argument("--open", action="store_true", help="Start the dashboard on this computer after exporting")
+    review_parser.add_argument("--port", type=int, default=3000, help="Port for the dashboard (default 3000)")
+    review_parser.add_argument("--write-demo", action="store_true", help="Rebuild the committed synthetic review file")
+
+    insights_parser = sub.add_parser(
+        "insights", help="Recurring patterns over a period, each traced to its numbers"
+    )
+    insights_parser.add_argument("--end-date", required=True, help="Last day to include (YYYY-MM-DD)")
+    insights_parser.add_argument("--days", type=int, default=28, help="Days to include (default 28)")
+    insights_parser.add_argument("--synthetic", metavar="SCENARIO", help="Use a made-up patient instead of stored data")
+    insights_parser.add_argument("--ask", metavar="QUESTION", help="Answer a question from the review")
+    insights_parser.add_argument("--json", action="store_true", help="Print the document as JSON")
+    insights_parser.add_argument("--no-model", action="store_true", help="Ignore insights.model in the config")
+
+    eval_parser = sub.add_parser(
+        "insights-eval", help="Score the insights layer on made-up patients"
+    )
+    eval_parser.add_argument("--seeds", type=int, default=20, help="Patients per scenario (default 20)")
+    eval_parser.add_argument("--json", action="store_true", help="Print full results as JSON")
+
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -106,6 +133,10 @@ def main():
         from scripts.doctor import doctor
         doctor()
 
+    elif args.command in ("insights", "insights-eval"):
+        from insights import cli
+        sys.exit(cli.review(args) if args.command == "insights" else cli.evaluate(args))
+
     elif args.command == "metrics":
         from core.storage import ParquetStorage
         from detection.config import load_config
@@ -138,6 +169,10 @@ def main():
             [sys.executable, "-m", "streamlit", "run", str(app)],
             check=True,
         )
+
+    elif args.command == "review":
+        from apps.review.cli import run
+        sys.exit(run(args))
 
     else:
         parser.print_help()

@@ -1,0 +1,93 @@
+# Field labels whose meaning is wrong, missing or not yet checked.
+# Source: the owner's read-through of ingestion/builders.py and enrich.py
+# (December 2026). The readings themselves are not in doubt; this list is about
+# what the columns are called and which ones were dropped.
+#
+# status: wrong | missing | unchecked | fixed
+#   A field moves to "fixed" only after the owner has confirmed the correction.
+# touches: ids of dashboard figures that depend on the field. Those figures
+#   carry a marker that opens this entry.
+- id: delivered_basal
+  table: basal
+  field: commanded_rate
+  title: Delivered basal
+  status: unchecked
+  note: Two calculations exist and disagree. Basal was also counted while the pump was suspended. This dashboard stops counting during recorded suspensions.
+  touches: [basal, tdd]
+- id: basal_rates
+  table: basal
+  field: profile, algorithm and temp rates
+  title: Profile and algorithm basal rates
+  status: missing
+  note: Only the final commanded rate was kept, so what Control-IQ changed relative to the programmed profile cannot be shown.
+  touches: [profile_rate]
+- id: override_label
+  table: requests
+  field: bolus_category
+  title: Override as its own label
+  status: wrong
+  note: A bolus is labeled either as a meal or as an override. An overridden meal bolus loses its meal label.
+  touches: [bolus_split]
+- id: ratios
+  table: requests
+  field: carb ratio, correction factor
+  title: Ratios at the time of the bolus
+  status: missing
+  note: The carb ratio and correction factor used for each bolus were dropped on import.
+  touches: []
+- id: cartridge_volume
+  table: suspension
+  field: insulin_at_suspend
+  title: Insulin at suspend
+  status: wrong
+  note: Described as insulin on board. It appears to be the insulin left in the cartridge. This dashboard does not show it.
+  touches: []
+- id: suspension_pairs
+  table: suspension
+  field: resume_timestamp
+  title: Suspend and resume pairing
+  status: wrong
+  note: A resume whose suspend happened before the fetch window was discarded, and a suspension still open at sync stayed open for good.
+  touches: [suspensions, basal]
+- id: cgm_gap_source
+  table: cgm_gaps
+  field: start_ts, end_ts
+  title: Where glucose gaps come from
+  status: wrong
+  note: Gaps were built from out-of-range alerts alone. This dashboard measures them from missing readings instead.
+  touches: [gaps]
+- id: cgm_status
+  table: cgm
+  field: reading status
+  title: Reading status
+  status: missing
+  note: The flag that marks a reading as above or below the sensor's range was dropped, so an extreme reading looks like an exact one.
+  touches: [glucose]
+- id: pump_alerts_50_51
+  table: alarms
+  field: high_bg_alert, low_bg_alert
+  title: Pump alerts 50 and 51
+  status: unchecked
+  note: Named high and low glucose alerts, but they conflict with the sensor's own alerts at the same moments.
+  touches: [alarms]
+- id: old_cgm_alerts
+  table: alarms
+  field: sensor alerts before 14 January 2024
+  title: Sensor alerts from older firmware
+  status: missing
+  note: Probably recorded under event codes 171 and 172, which were never read.
+  touches: [alarms]
+- id: malfunctions
+  table: alarms
+  field: event code 6
+  title: Pump malfunctions
+  status: missing
+  note: Malfunction events were never read, so a suspension caused by one has no cause attached.
+  touches: [alarms, suspensions]
+- id: retired_pump_doubles
+  table: all
+  field: final two days of each retired pump
+  title: Doubled rows on retired pumps
+  status: wrong
+  note: The nightly sync fetched the last day of each retired pump again under the wrong timezone, leaving shifted copies.
+  touches: []

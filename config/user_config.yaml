@@ -179,3 +179,46 @@ patterns:
   min_days: 14                    # days with data needed to test a block
   fdr_q: 0.05                     # false-discovery rate across blocks
   permutations: 1000
+  # Likely meals behind zero-carb override boluses (forecasting/override_meals.py, record 0308)
+  override_horizon_minutes: 180   # window after the bolus over which excess deviation is summed
+  override_isolation_minutes: 180 # no logged carbs this long before the bolus (or inside the window)
+  override_max_missing_steps: 6   # window steps allowed without a deviation value
+  override_implied_carbs_g: 15.0  # implied carbs at or above this flag a likely meal
+  correction_min_bg_mgdl: 180.0   # control group: zero-carb user boluses given at or above this
+  meal_min_carbs_g: 15.0          # reference group: user boluses with at least this many carbs
+
+# ---------------------------------------------------------------------------
+# AI insights layer (insights/). Rules and reasons: docs/decisions/0400, 0401.
+# The min_* values are starting points chosen by judgment, not clinical
+# standards. Raising them gives fewer, larger findings.
+# ---------------------------------------------------------------------------
+insights:
+  blocks:                          # local-time [start_hour, end_hour); must cover the day once
+    overnight: [0, 6]
+    morning: [6, 11]
+    midday: [11, 17]
+    evening: [17, 24]
+  min_block_coverage: 0.7          # share of expected readings for a day's block to count
+  min_days: 10                     # valid days (or nights) needed before a pattern is judged
+  min_group: 6                     # meals or days needed in the smaller group of a comparison
+  min_high_share: 0.35             # block_high: median share of the block above bg_targets.high
+  min_low_days: 3                  # block_low: fewest days with a low episode
+  min_low_day_share: 0.15          # block_low: fewest as a share of valid days
+  min_fasting_rise: 15             # mg/dL
+  min_recovery_difference: 30      # minutes
+  min_rise_difference: 25          # mg/dL
+  min_weekend_difference: 8        # percentage points of time in range
+  close_meal_minutes: 180          # a meal this soon after the previous one is "closely spaced"
+  min_meal_carbs: 10               # grams; smaller entries are not treated as meals
+  late_bolus_rise: 20              # mg/dL climb in the 30 min before a bolus that marks it late
+  false_discovery_rate: 0.05
+  permutations: 4000
+  model:
+    base_url: ""                   # OpenAI-compatible server, e.g. http://127.0.0.1:8080/v1; empty = no model
+    name: ""
+    timeout_seconds: 300
+    # false: findings are shown in the sentences code wrote, and the model only
+    # matches questions to findings. true: the model also rewords findings.
+    reword_findings: false
+    # Personal data goes only to a model on this machine unless the owner sets this to true.
+    allow_personal_data_off_device: false

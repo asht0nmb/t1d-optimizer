@@ -350,7 +350,7 @@ def _insulin_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
             },
         ]
     )
-    # 12 five-minute basal rows at 1.0 U/hr on Apr 13 → 12 * 1.0 * 5/60 = 1.0 U.
+    # 12 five-minute basal rows at 1.0 U/hr on Apr 13.
     basal_rows = [
         {
             "timestamp": datetime(2026, 4, 13, 0, 5 * i, tzinfo=tz),
@@ -379,13 +379,14 @@ def test_build_plotly_insulin_figure_traces_and_totals():
     for trace in bars:
         assert len(trace.x) == 3
         assert len(trace.y) == 3
-    # Apr 13: bolus 2.5 + 3.0 = 5.5 U; basal 12 rows @ 1.0 U/hr * 5min = 1.0 U.
+    # Apr 13: bolus 2.5 + 3.0 = 5.5 U; basal 1.0 U/hr from 00:00,
+    # last record 00:55 held for the 15-minute limit = 70 min.
     bolus_y = dict(zip([str(x) for x in by_name["Bolus"].x], by_name["Bolus"].y))
     basal_y = dict(zip([str(x) for x in by_name["Basal"].x], by_name["Basal"].y))
     assert bolus_y["2026-04-13"] == pytest.approx(5.5)
     assert bolus_y["2026-04-14"] == pytest.approx(4.0)
     assert bolus_y["2026-04-12"] == pytest.approx(0.0)
-    assert basal_y["2026-04-13"] == pytest.approx(1.0)
+    assert basal_y["2026-04-13"] == pytest.approx(70 / 60)
     assert basal_y["2026-04-12"] == pytest.approx(0.0)
 
 

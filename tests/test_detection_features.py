@@ -217,12 +217,12 @@ def _boluses(units_list: list[float], the_date: date = DATE) -> pd.DataFrame:
 def _basal_constant_rate(
     rate_u_per_hr: float, the_date: date = DATE
 ) -> pd.DataFrame:
-    """24 basal rows at 00:00, 01:00, ..., 23:00 with a constant rate."""
+    """One basal row every 5 minutes with a constant rate, as the pump logs."""
     rows = []
-    for h in range(24):
+    for i in range(288):
         rows.append(
             {
-                "timestamp": _ts(the_date, h, 0),
+                "timestamp": _ts(the_date, i // 12, i % 12 * 5),
                 "commanded_rate": float(rate_u_per_hr),
                 "rate_source": "profile",
                 "pump_serial": "TEST",
