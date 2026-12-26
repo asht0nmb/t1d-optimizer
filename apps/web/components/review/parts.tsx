@@ -22,12 +22,15 @@ export function useWidth<T extends HTMLElement>(initial = 900) {
   return [ref, width] as const;
 }
 
-/** Diagonal hatch: the one mark in the interface that means "no data here". */
+/** Diagonal hatch means "no data here". Dots mean insulin was suspended, which is a known zero. */
 export function HatchDefs({ id }: { id: string }) {
   return (
     <defs>
       <pattern id={id} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-gap)" strokeWidth="1.6" />
+      </pattern>
+      <pattern id={`${id}dots`} width="7" height="7" patternUnits="userSpaceOnUse">
+        <circle cx="3.5" cy="3.5" r="1.4" fill="hsl(var(--foreground))" fillOpacity="0.55" />
       </pattern>
     </defs>
   );
@@ -35,7 +38,7 @@ export function HatchDefs({ id }: { id: string }) {
 
 export function useHatch() {
   const id = `hatch${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  return { id, fill: `url(#${id})` };
+  return { id, fill: `url(#${id})`, dots: `url(#${id}dots)` };
 }
 
 export function BandBar({

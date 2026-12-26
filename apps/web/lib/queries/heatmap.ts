@@ -1,4 +1,5 @@
 import { queryRows } from "@/lib/queries/db";
+import { cleanCgmSql } from "@/lib/cgm-clean";
 import { dayRangeUtc } from "@/lib/dates";
 import type { HeatmapCell, HeatmapResponse } from "@/lib/types/api";
 
@@ -21,20 +22,18 @@ export async function fetchHeatmap(
   let pumpClause = "";
   if (pumpSerial) {
     params.push(pumpSerial);
-    pumpClause = `AND pump_serial = $${params.length}`;
+    pumpClause = `AND c.pump_serial = $${params.length}`;
   }
 
   const sql = `
+    WITH ${cleanCgmSql(`c.timestamp >= $1::timestamptz AND c.timestamp < $2::timestamptz ${pumpClause}`)}
     SELECT
       (timestamp AT TIME ZONE $3)::date AS day,
       EXTRACT(HOUR FROM timestamp AT TIME ZONE $3)::int AS hour,
       AVG(bg_mgdl)::float AS avg_bg,
       PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY bg_mgdl)::float AS median_bg,
       COUNT(*)::int AS n
-    FROM cgm
-    WHERE timestamp >= $1::timestamptz
-      AND timestamp < $2::timestamptz
-      ${pumpClause}
+    FROM clean_cgm
     GROUP BY 1, 2
     ORDER BY 1, 2
   `;
