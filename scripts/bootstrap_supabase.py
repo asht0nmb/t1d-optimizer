@@ -66,6 +66,7 @@ except ImportError:  # pragma: no cover - exercised before psycopg2 is installed
     psycopg2 = None  # type: ignore[assignment]
     execute_values = None  # type: ignore[assignment]
 
+from core.schema import TABLES
 from core.storage._postgres_converters import COLUMN_SPECS, CONVERTERS
 from ingestion.storage import PARQUET_FILES, PROCESSED_DIR
 
@@ -79,19 +80,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BATCH_SIZE = 5000
 
-# (table_name, primary-key columns) — must mirror db/migrations/0001_init.sql.
-# Kept here (rather than imported from ``core.schema.TABLES``) because the
-# bootstrap pre-dates the schema registry; convergence is a follow-up.
 TABLE_SPECS: list[tuple[str, list[str]]] = [
-    ("cgm",         ["pump_serial", "seqnum"]),
-    ("bolus",       ["pump_serial", "bolus_id"]),
-    ("requests",    ["pump_serial", "bolus_id"]),
-    ("basal",       ["pump_serial", "timestamp"]),
-    ("suspension",  ["pump_serial", "suspend_timestamp"]),
-    ("events",      ["pump_serial", "seqnum"]),
-    ("alarms",      ["pump_serial", "seqnum"]),
-    ("site_issues", ["pump_serial", "first_occlusion_ts"]),
-    ("cgm_gaps",    ["pump_serial", "start_ts"]),
+    (name, list(spec.primary_key)) for name, spec in TABLES.items()
 ]
 
 
