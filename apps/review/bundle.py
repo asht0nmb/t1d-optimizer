@@ -18,6 +18,7 @@ from typing import Any
 import pandas as pd
 import yaml
 
+from core.metrics.compare import compare_suites
 from core.metrics.preprocess import clean_cgm
 from core.metrics.registry import METRICS
 from core.metrics.report import ReportWindow
@@ -25,19 +26,13 @@ from core.metrics.settings import MetricSettings
 from core.metrics.suite import compute_metric_suite
 from core.schema import TABLES
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 WINDOWS = (7, 14, 28)
 READING_MIN = 5
 # A silence longer than this is drawn as a gap instead of being joined up.
 GAP_MIN = 15
+MIN_COVERAGE_PCT = 70
 LABELS_PATH = Path(__file__).with_name("labels.yaml")
-
-_BOLUS_PURPOSE = {
-    "user_meal": "meal",
-    "user_meal_and_correction": "meal",
-    "user_correction_only": "correction",
-    "auto_correction": "automatic",
-}
 
 _BANDS = {"tbr2": "time_very_low", "tbr1": "time_low", "tir": "time_in_range",
           "tar1": "time_high", "tar2": "time_very_high"}
@@ -104,8 +99,26 @@ class _Clock:
         t = self.local(value)
         return t.date().isoformat(), round(t.hour * 60 + t.minute + t.second / 60, 1)
 
+    def until(self, value: Any) -> float:
+        """Minute of day for the end of an interval: midnight reads 1440, not 0."""
+        return round(self.split(self.local(value) - pd.Timedelta(minutes=1))[1] + 1, 1)
+
     def midnight(self, day: dt.date) -> pd.Timestamp:
         return pd.Timestamp(day).tz_localize(self.tz)
+
+
+def _pieces(clock: _Clock, day: dt.date) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """The stretches of a day over which the wall clock runs evenly.
+
+    One piece on most days. Two on a day when the clocks change, so that no
+    interval is measured across the change.
+    """
+    a, b = clock.midnight(day), clock.midnight(day + dt.timedelta(days=1))
+    if a.utcoffset() == b.utcoffset():
+        return [(a, b)]
+    hours = pd.date_range(a, b, freq="h")
+    change = next(t for t in hours if t.utcoffset() != a.utcoffset())
+    return [(a, change), (change, b)]
 
 
 def _spans_by_day(
@@ -113,14 +126,12 @@ def _spans_by_day(
 ) -> dict[str, list[dict]]:
     """Cut intervals at local midnight so each day holds its own part."""
     out: dict[str, list[dict]] = {d.isoformat(): [] for d in days}
+    pieces = [(d, *piece) for d in days for piece in _pieces(clock, d)]
     for start, end, extra in spans:
-        for day in days:
-            a, b = clock.midnight(day), clock.midnight(day + dt.timedelta(days=1))
+        for day, a, b in pieces:
             s, e = max(start, a), min(end, b)
-            if e <= s:
-                continue
-            to = 1440.0 if e == b else clock.split(e)[1]
-            out[day.isoformat()].append({"from": clock.split(s)[1], "to": to, **extra})
+            if e > s:
+                out[day.isoformat()].append({"from": clock.split(s)[1], "to": clock.until(e), **extra})
     return out
 
 
@@ -144,11 +155,12 @@ def basal_steps(
     value is None, which the chart draws as unknown and not as zero.
     """
     steps: list[list[float | None]] = []
+    first = clock.split(start)[1]
 
     def put(t: pd.Timestamp, rate: float | None, programmed: float | None) -> None:
         if t >= end:
             return
-        row = [0.0 if t <= start else clock.split(t)[1], rate, programmed]
+        row = [first if t <= start else clock.split(t)[1], rate, programmed]
         if steps and steps[-1][1:] == row[1:]:
             return
         steps.append(row)
@@ -165,14 +177,40 @@ def basal_steps(
     return steps
 
 
-def _merge(spans: list[tuple[pd.Timestamp, pd.Timestamp]]) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
-    out: list[tuple[pd.Timestamp, pd.Timestamp]] = []
-    for s, e in sorted(spans):
-        if out and s <= out[-1][1]:
-            out[-1] = (out[-1][0], max(out[-1][1], e))
-        else:
-            out.append((s, e))
+def _day_basal(basal: pd.DataFrame, clock: _Clock, day: dt.date, hold: pd.Timedelta) -> list[list[float | None]]:
+    out: list[list[float | None]] = []
+    for a, b in _pieces(clock, day):
+        if out:
+            out.append([clock.until(a), None, None])
+        out += basal_steps(basal, clock, a, b, hold)
     return out
+
+
+def _suspension_end(
+    row: pd.Series, basal: pd.DataFrame, cgm: pd.DataFrame, data_end: pd.Timestamp
+) -> pd.Timestamp | None:
+    """When a suspension with no recorded resume must have been over.
+
+    That is the next record of insulin flowing on the same pump, or the last
+    record that pump made. None when the pump has no records to judge by.
+    """
+    start = _utc(pd.Series([row["suspend_timestamp"]]))[0]
+    serial = row.get("pump_serial")
+
+    def own(df: pd.DataFrame) -> pd.DataFrame:
+        if df.empty or serial is None or "pump_serial" not in df.columns:
+            return df
+        return df[df["pump_serial"] == serial]
+
+    rates, readings = own(basal), own(cgm)
+    if not rates.empty:
+        flowing = rates[(rates["_ts"] > start) & (pd.to_numeric(rates["commanded_rate"], errors="coerce") > 0)]
+        if not flowing.empty:
+            return flowing["_ts"].iloc[0]
+    last = [_utc(df["timestamp"]).max() for df in (rates, readings) if not df.empty]
+    if not last:
+        return None
+    return min(data_end, max(last) + pd.Timedelta(minutes=READING_MIN))
 
 
 def _metric_rows(suite: Any) -> list[dict]:
@@ -217,11 +255,31 @@ def _window(suite: Any) -> dict:
 
 def _purpose(row: pd.Series) -> str:
     """Why the bolus was given, independent of whether it was overridden."""
-    if float(row.get("carbs_g") or 0) > 0:
+    category = _first(row, "bolus_category")
+    if (_opt(row, "carbs_g") or 0) > 0:
         return "meal"
-    if bool(_first(row, "is_auto")):
+    if _first(row, "is_auto") or _first(row, "bolus_source") == "auto" or category == "auto_correction":
         return "automatic"
-    return _BOLUS_PURPOSE.get(str(row.get("bolus_category")), "correction")
+    if _first(row, "has_correction") or category == "user_correction_only" or (_opt(row, "correction_insulin") or 0) > 0:
+        return "correction"
+    return "unknown"
+
+
+def _gap_cause(
+    a: pd.Timestamp, b: pd.Timestamp, shutdowns: list[tuple[pd.Timestamp, pd.Timestamp]],
+    sensor_stops: pd.Series, signal_alarms: pd.Series,
+) -> str:
+    """What the pump recorded around the gap. Nothing recorded means unexplained."""
+    off = sum(max(0.0, (min(b, e) - max(a, s)).total_seconds()) for s, e in shutdowns)
+    near = pd.Timedelta(minutes=GAP_MIN)
+    if off > 0.5 * (b - a).total_seconds():
+        return "pump_off"
+    if ((sensor_stops >= a - near) & (sensor_stops <= b)).any():
+        return "sensor_change"
+    # The pump raises this alert about 20 minutes after the signal goes.
+    if ((signal_alarms >= a) & (signal_alarms <= b + near)).any():
+        return "no_signal"
+    return "unexplained"
 
 
 def load_labels() -> list[dict]:
@@ -281,32 +339,38 @@ def build_bundle(
         ).groupby(local.dt.date)
     }
 
-    # Suspensions: an open one is drawn to the end of the data and marked open.
+    basal = frames["basal"]
+    basal = basal if basal.empty else basal.assign(_ts=_utc(basal["timestamp"])).sort_values("_ts")
+    hold = pd.Timedelta(minutes=settings.basal_max_hold_minutes)
+    al = frames["alarms"]
+    al = al if al.empty else al.assign(_ts=_utc(al["timestamp"])).sort_values("_ts")
+    ev = frames["events"]
+
     susp_spans: list[tuple[pd.Timestamp, pd.Timestamp, dict]] = []
     for _, r in frames["suspension"].iterrows():
-        s = clock.local(r["suspend_timestamp"])
+        if pd.isna(r["suspend_timestamp"]):
+            continue  # a resume whose suspend was never captured
         is_open = pd.isna(r.get("resume_timestamp"))
-        e = data_end if is_open else clock.local(r["resume_timestamp"])
+        e = _suspension_end(r, basal, frames["cgm"], data_end) if is_open else r["resume_timestamp"]
+        if e is None:
+            continue
         name = _first(r, "cause_name", "alarm_name")
-        susp_spans.append((s, e, dict(
-            reason=str(r.get("suspend_reason") or "unknown"),
+        susp_spans.append((clock.local(r["suspend_timestamp"]), clock.local(e), dict(
+            reason=str(_first(r, "suspend_reason", "reason") or "unknown"),
             alarm=None if name is None else str(name),
             open=bool(is_open))))
-    suspended = _merge([(s, e) for s, e, _ in susp_spans if e > s])
 
-    gap_spans = []
-    for a, b in find_gaps(period["ts"], start, data_end):
-        overlap = sum(max(0.0, (min(b, e) - max(a, s)).total_seconds()) for s, e in suspended)
-        cause = "pump_off" if overlap > 0.5 * (b - a).total_seconds() else "no_signal"
-        gap_spans.append((a, b, dict(cause=cause)))
-    # Sensor changes explain the gap that starts with them.
-    ev = frames["events"]
-    if not ev.empty:
-        stops = _utc(ev.loc[(ev["event_type"] == "cgm_session") & (ev["event_subtype"].astype(str).str.contains("stop")), "timestamp"])
-        near = pd.Timedelta(minutes=GAP_MIN)
-        for a, b, extra in gap_spans:
-            if extra["cause"] == "no_signal" and any(a - near <= t <= b for t in stops):
-                extra["cause"] = "sensor_change"
+    none = pd.Series(dtype="datetime64[ns, UTC]")
+    shutdowns = [(s, e) for s, e, x in susp_spans if "shutdown" in (x["alarm"] or "").lower()]
+    signal = none if al.empty else al.loc[
+        (al["action"] == "activated") & (al["category"] == "cgm_alert")
+        & al["alarm_name"].astype(str).str.replace("_", "").str.lower().str.contains("outofrange"), "_ts"]
+    stops = none if ev.empty else _utc(ev.loc[
+        (ev["event_type"] == "cgm_session") & ev["event_subtype"].astype(str).str.contains("stop"), "timestamp"])
+    gap_spans = [(a, b, dict(cause=_gap_cause(a, b, shutdowns, stops, signal)))
+                 for a, b in find_gaps(period["ts"], start, data_end)]
+    if end - data_end > pd.Timedelta(minutes=GAP_MIN):
+        gap_spans.append((data_end, end, dict(cause="after_data")))
 
     susp_day = _spans_by_day(susp_spans, clock, day_list)
     gap_day = _spans_by_day(gap_spans, clock, day_list)
@@ -314,26 +378,24 @@ def build_bundle(
     boluses: dict[str, list[dict]] = {}
     req = frames["requests"]
     req_by_id = {} if req.empty else {
-        (r["pump_serial"], int(r["bolus_id"])): r for _, r in req.iterrows()
+        (r["pump_serial"], int(r["bolus_id"])): r for _, r in req.dropna(subset=["bolus_id"]).iterrows()
     }
     if not frames["bolus"].empty:
         delivered = frames["bolus"].assign(_ts=_utc(frames["bolus"]["timestamp"])).sort_values("_ts")
         for _, b in delivered[(delivered["_ts"] >= start) & (delivered["_ts"] < end)].iterrows():
-            r = req_by_id.get((b["pump_serial"], int(b["bolus_id"])))
+            if _opt(b, "insulin_units") is None:
+                continue  # no amount, so nothing to draw or add up
+            r = None if pd.isna(b["bolus_id"]) else req_by_id.get((b["pump_serial"], int(b["bolus_id"])))
             day, minute = clock.split(b["_ts"])
             row = dict(minute=minute, units=_num(b["insulin_units"]), purpose="unknown", carbs=0,
                        food=None, correction=None, override=None, iob=None, carb_ratio=None, isf=None)
             if r is not None:
-                row.update(purpose=_purpose(r), carbs=int(r.get("carbs_g") or 0),
+                row.update(purpose=_purpose(r), carbs=int(_opt(r, "carbs_g") or 0),
                            food=_opt(r, "food_insulin"), correction=_opt(r, "correction_insulin"),
                            override=_opt(r, "override_delta"), iob=_opt(r, "iob"),
                            carb_ratio=_opt(r, "carb_ratio_g_per_u", digits=1),
                            isf=_opt(r, "isf_mgdl_per_u", digits=0))
             boluses.setdefault(day, []).append(row)
-
-    basal = frames["basal"]
-    basal = basal if basal.empty else basal.assign(_ts=_utc(basal["timestamp"])).sort_values("_ts")
-    hold = pd.Timedelta(minutes=settings.basal_max_hold_minutes)
 
     def suite(last: dt.date, length: int) -> Any:
         return compute_metric_suite(frames, config=config, window=ReportWindow(end_date=last, days=length, tz=tz))
@@ -342,9 +404,7 @@ def build_bundle(
     daily = {r["date"].isoformat(): r for r in whole.daily.to_dict("records")}
 
     alarms: dict[str, list[dict]] = {}
-    al = frames["alarms"]
     if not al.empty:
-        al = al.assign(_ts=_utc(al["timestamp"])).sort_values("_ts")
         for _, a in al[(al["action"] == "activated") & (al["_ts"] >= start) & (al["_ts"] < end)].iterrows():
             day, minute = clock.split(a["_ts"])
             alarms.setdefault(day, []).append(
@@ -363,10 +423,15 @@ def build_bundle(
                 day, minute = clock.split(e["_ts"])
                 changes.setdefault(day, []).append(dict(minute=minute, kind="site"))
 
+    # Days on which the pump itself recorded anything about insulin.
+    pump_days: set[str] = set()
+    for name in ("basal", "bolus", "requests"):
+        if not frames[name].empty:
+            pump_days |= {str(d) for d in _utc(frames[name]["timestamp"]).dropna().dt.tz_convert(tz).dt.date}
+
     out_days = []
     for day in day_list:
         key = day.isoformat()
-        a, b = clock.midnight(day), clock.midnight(day + dt.timedelta(days=1))
         rows = by_day.get(key)
         m = daily[key]
         day_bolus = boluses.get(key, [])
@@ -390,9 +455,10 @@ def build_bundle(
                 gaps=gap_day[key],
                 suspensions=susp_day[key],
                 boluses=day_bolus,
-                basal=[] if basal.empty else basal_steps(basal, clock, a, min(b, data_end), hold),
-                insulin=dict(basal=_num(m["basal_units"]) if m["insulin_complete"] else None, **{k: _num(v) for k, v in by_purpose.items()}),
-                carbs=int(m["carbs_g"]),
+                basal=[] if basal.empty else _day_basal(basal, clock, day, hold),
+                insulin=dict(basal=_num(m["basal_units"]) if m["insulin_complete"] else None, **{k: _num(v) if key in pump_days else None for k, v in by_purpose.items()}),
+                carbs=int(m["carbs_g"]) if key in pump_days else None,
+                pumps=0 if rows is None else int(rows["pump_serial"].nunique()) if "pump_serial" in rows else 1,
                 alarms=alarms.get(key, []),
                 changes=changes.get(key, []),
             )
@@ -401,15 +467,32 @@ def build_bundle(
     targets = config.bg_targets
     windows = []
     for w in sorted({w for w in WINDOWS if w < days} | {days}):
-        current = _window(whole if w == days else suite(end_date, w))
+        now = whole if w == days else suite(end_date, w)
+        current = _window(now)
         prior_end = end_date - dt.timedelta(days=w)
-        prior = _window(suite(prior_end, w)) if prior_end - dt.timedelta(days=w - 1) >= day_list[0] else None
-        # A comparison against a mostly empty period would mislead.
-        if prior and (prior["coverage_pct"] or 0) < 70:
-            prior = None
-        current["previous"] = None if prior is None else {
-            k: prior[k] for k in ("start", "end", "bands", "coverage_pct")
-        } | {"metrics": {m["id"]: m["value"] for m in prior["metrics"]}}
+        current["previous"], current["previous_reason"] = None, None
+        if prior_end - dt.timedelta(days=w - 1) < day_list[0]:
+            current["previous_reason"] = "This review does not go back far enough to compare."
+        else:
+            then = suite(prior_end, w)
+            prior = _window(then)
+            # A comparison against a mostly empty period would mislead.
+            if min(prior["coverage_pct"] or 0, current["coverage_pct"] or 0) < MIN_COVERAGE_PCT:
+                current["previous_reason"] = (
+                    f"Not compared with the {w} days before, because one of the two periods has readings "
+                    f"for less than {MIN_COVERAGE_PCT}% of the time.")
+            else:
+                difference = compare_suites(then, now, settings=settings)
+                current["previous"] = {
+                    k: prior[k] for k in ("start", "end", "bands", "coverage_pct")
+                } | {
+                    "metrics": {m["id"]: m["value"] for m in prior["metrics"]},
+                    "changes": {
+                        k: dict(change=_num(c.change, 3), low=_num(c.low, 3), high=_num(c.high, 3),
+                                verdict=c.verdict, reason=c.reason)
+                        for k, c in difference.changes.items()},
+                    "cautions": difference.cautions,
+                }
         # Average day of insulin, over days where basal is known.
         complete = [d["insulin"] for d in out_days[-w:] if d["insulin"]["basal"] is not None]
         current["insulin"] = None if not complete else {
@@ -419,12 +502,16 @@ def build_bundle(
         }
         windows.append(current)
 
+    reach = pd.Timedelta(minutes=settings.meal_window_minutes)
     meals = []
     for r in whole.meals.to_dict("records"):
         if not r["coverage_ok"]:
             continue
         day, minute = clock.split(r["meal_start"])
-        meals.append(dict(date=day, minute=minute, carbs=int(r["carbs_g"]), units=_num(r["bolus_units"]),
+        after = clean[(clean["ts"] >= r["meal_start"]) & (clean["ts"] <= r["meal_start"] + reach)]
+        since = (after["ts"] - r["meal_start"]).dt.total_seconds() / 60
+        meals.append(dict(trace=[[round(float(t), 1), int(v), 0] for t, v in zip(since, after["bg"])],
+                          date=day, minute=minute, carbs=int(r["carbs_g"]), units=_num(r["bolus_units"]),
                           start=_num(r["bg_start"], 0), rise=_num(r["peak_rise"], 0),
                           to_peak=_num(r["minutes_to_peak"], 0), to_range=_num(r["minutes_to_range"], 0),
                           next_meal=bool(r["next_meal_in_window"])))

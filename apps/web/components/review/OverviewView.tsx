@@ -35,6 +35,7 @@ export function OverviewView({ bundle }: { bundle: ReviewBundle }) {
 
       <section aria-label="Time in each glucose range" className="rounded-md border border-border bg-card p-4 sm:p-5">
         <BandBar bands={w.bands} labels />
+        <p className="mt-2"><LabelNote figure="glucose" labels={bundle.labels} /></p>
         <dl className="mt-5 grid gap-x-10 gap-y-4 border-t border-border pt-4 sm:grid-cols-3">
           {headline.map((id) => {
             const m = w.metrics.find((x) => x.id === id);
@@ -76,13 +77,15 @@ function change(w: ReviewWindow): string {
   const diff = Math.round(w.bands!.tir) - Math.round(w.previous!.bands!.tir);
   const against = `the ${w.days} days before`;
   if (diff === 0) return `Time in range is the same as ${against}`;
-  return `Time in range is ${Math.abs(diff)} ${Math.abs(diff) === 1 ? "point" : "points"} ${diff > 0 ? "higher" : "lower"} than ${against}`;
+  const verdict = w.previous!.changes.time_in_range?.verdict;
+  const doubt = verdict === "clear" ? "" : verdict === "possible" ? ", a possible change" : ", but that can't be told apart from ordinary variation";
+  return `Time in range is ${Math.abs(diff)} ${Math.abs(diff) === 1 ? "point" : "points"} ${diff > 0 ? "higher" : "lower"} than ${against}${doubt}`;
 }
 
 function MissingData({ bundle, days }: { bundle: ReviewBundle; days: number }) {
   const shown = bundle.days.slice(-days);
   const totals = new Map<GapCause, number>();
-  for (const d of shown) for (const g of d.gaps) totals.set(g.cause, (totals.get(g.cause) ?? 0) + g.to - g.from);
+  for (const d of shown) for (const g of d.gaps) if (g.cause !== "after_data") totals.set(g.cause, (totals.get(g.cause) ?? 0) + g.to - g.from);
   const open = bundle.labels.filter((l) => l.status !== "fixed").length;
   return (
     <Panel
@@ -102,7 +105,7 @@ function MissingData({ bundle, days }: { bundle: ReviewBundle; days: number }) {
         </dl>
       )}
       <p className="mt-4 border-t border-border pt-4">
-        {open} data labels are wrong, missing or unchecked. Figures that depend on one carry a “Check label” button.{" "}
+        {open} data labels are wrong, missing or unchecked. Where one affects a figure, a “Check label” button beside it says how.{" "}
         <Link href="/data" className="font-semibold underline underline-offset-4">See data quality</Link>
       </p>
     </Panel>

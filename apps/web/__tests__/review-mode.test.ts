@@ -7,9 +7,15 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-afterEach(() => vi.unstubAllEnvs());
+let host = "localhost:3000";
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host }) }));
 
-const get = (host: string) => proxy(new NextRequest("http://localhost/data", { headers: { host } }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  host = "localhost:3000";
+});
+
+const get = (from: string) => proxy(new NextRequest("http://localhost/data", { headers: { host: from } }));
 
 describe("review mode", () => {
   it("is off unless asked for", () => {
@@ -65,6 +71,15 @@ describe("loadReview", () => {
     const bundle = await loadReview();
     expect(bundle?.origin).toBe("synthetic");
     expect(bundle?.days).toHaveLength(28);
+  });
+
+  it("refuses another host even when the proxy did not run", async () => {
+    vi.stubEnv("T1D_REVIEW_FILE", file({ schema_version: 2, origin: "personal" }));
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    expect((await loadReview())?.origin).toBe("personal");
+    host = "rebound.example.com";
+    await expect(loadReview()).rejects.toThrow(/only available on this computer/);
   });
 
   it("explains a file made by another version", async () => {

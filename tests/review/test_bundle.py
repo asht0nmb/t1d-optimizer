@@ -81,6 +81,95 @@ class TestBundle:
         [span] = build_bundle(frames, config=CONFIG, days=1, origin="synthetic")["days"][0]["suspensions"]
         assert (span["from"], span["to"], span["open"]) == (60.0, 120.0, True)
 
+    def day(self, date="2026-01-05", count=288, **tables):
+        tables.setdefault("cgm", readings(f"{date} 00:00", count))
+        return build_bundle(tables, config=CONFIG, days=1, origin="synthetic")["days"][0]
+
+    @staticmethod
+    def suspension(start, end=None, **more):
+        resume = pd.NaT if end is None else at(end)
+        return pd.DataFrame([dict(suspend_timestamp=at(start), resume_timestamp=resume, **more)])
+
+    def test_open_suspension_ends_when_insulin_flows_again(self):
+        basal = rates(("2026-01-05 01:00", 0.0), ("2026-01-05 01:40", 0.8))
+        day = self.day(basal=basal, suspension=self.suspension("2026-01-05 01:00", pump_serial="S"))
+        assert [(s["from"], s["to"], s["open"]) for s in day["suspensions"]] == [(60.0, 100.0, True)]
+
+    def test_open_suspension_on_a_retired_pump_does_not_reach_this_one(self):
+        basal = rates(("2026-01-05 01:00", 1.0))
+        day = self.day(basal=basal, suspension=self.suspension("2025-12-20 09:00", pump_serial="OLD"))
+        assert day["suspensions"] == []
+
+    def test_time_after_the_last_reading_is_not_shown_as_recorded(self):
+        day = self.day(count=14 * 12, basal=rates(*[(f"2026-01-05 {h:02d}:{m:02d}", 1.0) for h in range(14) for m in range(0, 60, 10)]))
+        assert [(g["from"], g["to"], g["cause"]) for g in day["gaps"]] == [(840.0, 1440.0, "after_data")]
+        assert day["basal"][-1][:2] == [845.0, None]
+
+    @pytest.mark.parametrize("fields,purpose", [
+        (dict(bolus_category="unknown"), "unknown"),
+        (dict(bolus_category=None, bolus_source="auto"), "automatic"),
+        (dict(bolus_category="override_up"), "unknown"),
+        (dict(bolus_category="override_up", correction_insulin=0.8), "correction"),
+        (dict(bolus_category="user_correction_only"), "correction"),
+        (dict(carbs_g=float("nan"), bolus_category="auto_correction"), "automatic"),
+        (dict(carbs_g=pd.NA, is_auto=True), "automatic"),
+    ])
+    def test_purpose_is_never_guessed(self, fields, purpose):
+        stamp = at("2026-01-05 00:30")
+        key = dict(pump_serial="S", bolus_id=1, timestamp=stamp)
+        day = self.day(bolus=pd.DataFrame([key | dict(insulin_units=1.0)]),
+                       requests=pd.DataFrame([dict(carbs_g=0) | key | fields]))
+        assert [b["purpose"] for b in day["boluses"]] == [purpose]
+
+    def test_rows_with_missing_keys_or_amounts_do_not_stop_the_export(self):
+        stamp = at("2026-01-05 00:30")
+        bolus = pd.DataFrame([dict(pump_serial="S", bolus_id=float("nan"), timestamp=stamp, insulin_units=1.0),
+                              dict(pump_serial="S", bolus_id=2, timestamp=stamp, insulin_units=float("nan"))])
+        requests = pd.DataFrame([dict(pump_serial="S", bolus_id=float("nan"), timestamp=stamp, carbs_g=10)])
+        day = self.day(bolus=bolus, requests=requests)
+        assert [(b["units"], b["purpose"]) for b in day["boluses"]] == [(1.0, "unknown")]
+
+    def test_a_day_without_pump_records_is_unknown_not_zero(self):
+        day = self.day()
+        assert set(day["insulin"].values()) == {None}
+        assert day["carbs"] is None
+
+    @pytest.mark.parametrize("tables,cause", [
+        ({}, "unexplained"),
+        (dict(suspension=dict(reason="user")), "unexplained"),
+        (dict(suspension=dict(suspend_reason="alarm", cause_name="battery_shutdown_alarm")), "pump_off"),
+        (dict(alarms="CgmOutOfRange"), "no_signal"),
+        (dict(events="stopped"), "sensor_change"),
+    ])
+    def test_gap_cause_needs_a_record(self, tables, cause):
+        cgm = pd.concat([readings("2026-01-05 00:00", 12), readings("2026-01-05 02:00", 12)], ignore_index=True)
+        frames = {}
+        if "suspension" in tables:
+            frames["suspension"] = self.suspension("2026-01-05 00:50", "2026-01-05 02:10", **tables["suspension"])
+        if "alarms" in tables:
+            frames["alarms"] = pd.DataFrame([dict(timestamp=at("2026-01-05 01:20"), action="activated",
+                                                  category="cgm_alert", alarm_name=tables["alarms"])])
+        if "events" in tables:
+            frames["events"] = pd.DataFrame([dict(timestamp=at("2026-01-05 01:00"), event_type="cgm_session",
+                                                  event_subtype=tables["events"])])
+        assert self.day(cgm=cgm, **frames)["gaps"][0]["cause"] == cause
+
+    def test_intervals_are_not_measured_across_a_clock_change(self):
+        # 01:45 PDT to 01:15 PST is 30 minutes, though the clock reads earlier.
+        start = pd.Timestamp("2026-11-01 08:45", tz="UTC")
+        fall = self.day("2026-11-01", 300, suspension=pd.DataFrame([dict(
+            suspend_timestamp=start, resume_timestamp=start + pd.Timedelta(minutes=30))]))
+        assert [(s["from"], s["to"]) for s in fall["suspensions"]] == [(105.0, 120.0), (60.0, 75.0)]
+        # 01:30 to 03:30 is one hour in spring.
+        spring = self.day("2026-03-08", 276, suspension=self.suspension("2026-03-08 01:30", "2026-03-08 03:30"))
+        assert [(s["from"], s["to"]) for s in spring["suspensions"]] == [(90.0, 120.0), (180.0, 210.0)]
+
+    def test_comparison_is_withheld_when_this_period_is_mostly_empty(self):
+        cgm = pd.concat([readings("2026-01-01 00:00", 7 * 288), readings("2026-01-14 20:00", 40)], ignore_index=True)
+        w = build_bundle(dict(cgm=cgm), config=CONFIG, days=14, origin="synthetic")["windows"][0]
+        assert w["previous"] is None
+        assert "less than 70%" in w["previous_reason"]
+
     def test_zero_is_not_a_glucose_value(self):
         cgm = readings("2026-01-05 00:00", 12)
         cgm.loc[3, "bg_mgdl"] = 0
@@ -109,9 +198,10 @@ class TestBundle:
         assert day["insulin"]["unknown"] == 1.0
 
     def test_no_identifier_reaches_the_file(self):
-        text = json.dumps(build_bundle(dict(cgm=readings("2026-01-05 00:00", 12)), config=CONFIG, days=1, origin="personal"))
-        assert "SECRET-SERIAL" not in text
-        assert "serial" not in text
+        tables = {k: v.assign(pump_serial="SECRET-SERIAL") for k, v in build_tables().items()}
+        text = json.dumps(build_bundle(tables, config=CONFIG, origin="personal"))
+        for word in ("SECRET-SERIAL", "serial", "seqnum", "bolus_id"):
+            assert word not in text
 
     def test_withheld_metric_says_why(self):
         bundle = build_bundle(dict(cgm=readings("2026-01-05 00:00", 288)), config=CONFIG, days=1, origin="synthetic")

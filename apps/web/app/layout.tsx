@@ -14,6 +14,10 @@ const atkinson = localFont({
   display: "swap",
 });
 
+// The mode comes from the environment when a page is asked for, not when the
+// site is built.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "T1D Engine",
   description: "Glucose and insulin review for one person's pump and sensor data",

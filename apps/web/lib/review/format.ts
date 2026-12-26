@@ -81,17 +81,31 @@ export function alarmName(raw: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** How a change between two periods reads. Not being able to tell is not "no change". */
+export const verdictText = {
+  clear: "Clear change",
+  possible: "Possible change",
+  within_usual_variation: "Can't tell from this much data",
+} as const;
+
+export function signed(value: number, digits: number): string {
+  const text = Math.abs(value).toFixed(digits);
+  return Number(text) === 0 ? text : `${value > 0 ? "+" : "\u2212"}${text}`;
+}
+
 export const gapName = {
   no_signal: "No signal",
   pump_off: "Pump off",
   sensor_change: "Sensor change",
+  unexplained: "Unexplained",
+  after_data: "After the last reading",
 } as const;
 
 export const purposeName = {
   meal: "Meal bolus",
   correction: "Manual correction",
   automatic: "Automatic correction",
-  unknown: "No request on record",
+  unknown: "Purpose not recorded",
 } as const;
 
 /** Local date and minute of an ISO instant in the review's timezone. */
@@ -121,6 +135,12 @@ export function exampleHref(start: string, end: string, timeZone: string): strin
   const b = localPoint(end, timeZone);
   const to = b.date === a.date ? b.minute : 1440;
   return `/day/${a.date}?from=${a.minute}&to=${to}`;
+}
+
+/** All insulin in a day, or null when part of it is not known. */
+export function dayTotal(day: ReviewDay): number | null {
+  const parts = Object.values(day.insulin);
+  return parts.some((v) => v === null) ? null : parts.reduce<number>((t, v) => t + v!, 0);
 }
 
 export function neighbours(days: ReviewDay[], date: string) {

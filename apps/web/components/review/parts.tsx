@@ -147,8 +147,8 @@ const statusWord = {
  * Marks a figure that rests on a field whose label is wrong, missing or
  * unchecked, and says what that means when opened.
  */
-export function LabelNote({ figure, labels }: { figure: string; labels: FieldLabel[] }) {
-  const open = labels.filter((l) => l.status !== "fixed" && l.touches.includes(figure));
+export function LabelNote({ figure, labels }: { figure: string | string[]; labels: FieldLabel[] }) {
+  const open = labels.filter((l) => l.status !== "fixed" && [figure].flat().some((f) => l.touches.includes(f)));
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const close = useCallback((e: Event) => {
