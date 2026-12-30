@@ -5,22 +5,17 @@ from __future__ import annotations
 from datetime import datetime
 
 import pandas as pd
-import pytest
 
 from core.schema import DERIVED_TABLES
-from core.storage import InMemoryStorage, ParquetStorage
+from core.storage import InMemoryStorage
 from ingestion.builders import build_all
 from ingestion.derive import known_clock_changes, refresh_stored_rows
 from ingestion.raw_log import clock_changes, parse_events
+from tests.core.test_storage_contract import storage  # noqa: F401  (every backend)
 from tests.raw_events import CONFIG, raw, reading
 from tests.raw_events import at_minutes as at
 
 SERIAL = "TEST1234"
-
-
-@pytest.fixture(params=["memory", "parquet"])
-def storage(request, tmp_path):
-    return InMemoryStorage() if request.param == "memory" else ParquetStorage(root=tmp_path)
 
 
 def _store(storage, events, changes=()):
@@ -37,7 +32,7 @@ def _read(storage, name):
     return storage.read_table(
         name, since=pd.Timestamp("2020-01-01", tz="UTC"),
         until=pd.Timestamp("2040-01-01", tz="UTC"), pump_serial=SERIAL,
-    )
+    ).sort_values("timestamp", ignore_index=True)  # Postgres returns rows in any order
 
 
 def test_a_later_clock_change_gives_older_rows_their_true_time(storage):

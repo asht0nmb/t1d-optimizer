@@ -79,6 +79,7 @@ def test_a_stopped_upgrade_leaves_no_folder_to_read(old_files, tmp_path, monkeyp
 
     with monkeypatch.context() as m:
         m.setattr("core.storage.parquet.ParquetStorage.set_pipeline_version", stop)
+        (old_files / ".pipeline_version.json").write_text('{"version": 3}')
         with pytest.raises(KeyboardInterrupt):
             upgrade_files(old_files, tmp_path / "new", CONFIG)
     assert not (tmp_path / "new").exists()
