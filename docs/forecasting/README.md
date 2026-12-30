@@ -98,7 +98,7 @@ The comparison with a trailing median, rather than zero, is there because the un
 
 ### Likely meals behind zero-carb override boluses
 
-`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. The rule fires on most logged meals and on few corrections, and the override rate falls between them. The share of overrides that look like meals, with its bootstrap interval and a check by starting glucose, is in the private findings file. Only isolated overrides can be scored.
+`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. A high score only says glucose fell less than the dose predicts. An override given while high, because insulin is expected to act less, explains that as well as unlogged food does. So a flagged bolus counts as food-like only when glucose also rose afterwards. The share of overrides carrying food is reported as a range: an upper bound from the flag alone, and a lower figure from the rise test. Both are in the private findings file. Only isolated overrides can be scored.
 
 ## What is not done
 

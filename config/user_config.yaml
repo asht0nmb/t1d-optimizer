@@ -188,7 +188,9 @@ patterns:
   override_horizon_minutes: 180   # window after the bolus over which excess deviation is summed
   override_isolation_minutes: 180 # no logged carbs this long before the bolus (or inside the window)
   override_max_missing_steps: 6   # window steps allowed without a deviation value
-  override_implied_carbs_g: 15.0  # implied carbs at or above this flag a likely meal
+  override_implied_carbs_g: 15.0  # implied carbs at or above this flag less fall than the dose predicts
+  override_rise_minutes: 90       # a flagged bolus counts as food-like only if glucose rose within this long
+  override_rise_mgdl: 20          # ... by at least this much above its starting value
   correction_min_bg_mgdl: 180.0   # control group: zero-carb user boluses given at or above this
   meal_min_carbs_g: 15.0          # reference group: user boluses with at least this many carbs
 
