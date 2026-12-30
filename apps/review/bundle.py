@@ -425,7 +425,8 @@ def _gap_cause(
 
 def _columns() -> list[dict]:
     """Every stored column with its meaning and how far that has been checked."""
-    return [dict(table=table, name=f.name, label=f.label, unit=f.unit, status=f.status, note=f.note)
+    return [dict(table=table, name=f.name, label=f.label, unit=f.unit, status=f.status, note=f.note,
+                 checked=f.checked)
             for table, fields in FIELDS.items() for f in fields]
 
 

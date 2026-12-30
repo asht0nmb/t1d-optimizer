@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { alarmName, clock, clockTick, dayLabel, dayTotal, duration, exampleHref, fixed, pct, signed, startingDays } from "@/lib/review/format";
+import { alarmName, clock, clockTick, dayLabel, dayTotal, duration, evidence, exampleHref, fixed, pct, signed, startingDays } from "@/lib/review/format";
 import { agpLine, agpRibbon, linear, rateAt, readingAt, segments, stepPath } from "@/lib/review/geometry";
 import { parseMark } from "@/lib/review/mark";
+import demo from "@/demo/review.synthetic.json";
 import type { Reading, ReviewDay, ReviewWindow } from "@/lib/review/types";
 
 describe("format", () => {
   it("writes clock times", () => {
     expect([0, 65, 720, 1439, 1440].map(clock)).toEqual(["12:00 am", "1:05 am", "12:00 pm", "11:59 pm", "12:00 am"]);
     expect([0, 360, 720, 1080, 1440].map(clockTick)).toEqual(["midnight", "6 am", "noon", "6 pm", "midnight"]);
+  });
+  it("spells out where label evidence came from", () => {
+    expect(evidence("VENDOR names for G7. LOG: 32 on every reading.")).toBe("Taken from the vendor's names for G7. One day of raw log: 32 on every reading.");
+    for (const c of demo.columns) expect(evidence(c.checked)).not.toMatch(/VENDOR|HISTORY|\bLOG\b/);
   });
   it("keeps small percentages visible", () => {
     expect([0, 0.04, 0.15, 3.34, 68.7, 100].map(pct)).toEqual(["0%", "<0.1%", "0.1%", "3.3%", "69%", "100%"]);

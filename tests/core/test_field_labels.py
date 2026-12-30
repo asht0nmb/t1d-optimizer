@@ -31,8 +31,6 @@ def test_export_is_plain_json():
 def test_verified_labels_say_how_they_were_checked():
     for fields in (*FIELDS.values(), *DETAIL_FIELDS.values()):
         for f in fields:
-            if f.status == "known_wrong":
-                continue
             assert f.checked, f.name
             if f.status == "verified":
                 assert not f.checked.startswith("Not checked"), f.name

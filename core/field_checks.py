@@ -63,6 +63,7 @@ CHECKS: dict[str, dict[str, str]] = {
         "is_override": "HISTORY: the only boluses where the total differs from food plus correction.",
         "override_direction": "Follows from override_delta.",
         "override_delta": "Total minus food minus correction.",
+        "bolus_category": "Compared with the separate labels: an override with carbs loses its meal.",
     },
     "basal": {
         "commanded_rate": "LOG: adding it up over the day matches the pump's daily counter.",

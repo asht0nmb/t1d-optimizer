@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Panel, HatchDefs, Swatch, useHatch, useWidth } from "@/components/review/parts";
-import { clock, clockTick, dayLabel, duration, gapName, pct } from "@/lib/review/format";
+import { clock, clockTick, dayLabel, duration, evidence, gapName, pct } from "@/lib/review/format";
 import { linear } from "@/lib/review/geometry";
 import type { Column, LabelStatus, ReviewBundle, ReviewDay } from "@/lib/review/types";
 
@@ -95,7 +95,7 @@ export function DataView({ bundle }: { bundle: ReviewBundle }) {
   );
 }
 
-const statusText = { verified: "Checked", under_review: "Not checked yet", known_wrong: "Wrong" } as const;
+const statusText = { verified: "Checked", under_review: "Not confirmed yet", known_wrong: "Wrong" } as const;
 
 function Columns({ columns }: { columns: Column[] }) {
   const [all, setAll] = useState(false);
@@ -105,7 +105,7 @@ function Columns({ columns }: { columns: Column[] }) {
   return (
     <Panel
       title="Every stored column"
-      note={`The import work checked the labels of ${checked} of ${columns.length} columns against stored data or the raw pump log. That is separate from a person reading them through.`}
+      note={`The import work checked the labels of ${checked} of ${columns.length} columns against stored data or the raw pump log. That is separate from a person reading them through. Each entry gives its evidence: the vendor's event definitions, one day of raw log, or several years of stored rows.`}
       action={
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="h-4 w-4" />
@@ -126,7 +126,7 @@ function Columns({ columns }: { columns: Column[] }) {
                       <span className="font-semibold">{c.name}</span>
                       <span className="block text-sm text-muted-foreground">{statusText[c.status]}</span>
                     </dt>
-                    <dd className="max-w-[70ch]">{c.label}{c.unit ? `, in ${c.unit}` : ""}.{c.note ? <span className="block text-muted-foreground">{c.note}</span> : null}</dd>
+                    <dd className="max-w-[70ch]">{c.label}{c.unit ? `, in ${c.unit}` : ""}.{c.note ? <span className="block text-muted-foreground">{c.note}</span> : null}{c.checked ? <span className="block text-muted-foreground">Evidence: {evidence(c.checked)}</span> : null}</dd>
                   </div>
                 ))}
               </dl>

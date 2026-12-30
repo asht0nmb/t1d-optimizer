@@ -70,7 +70,7 @@ One row per `pump_serial`, `bolus_id`.
 | `is_override` | bool | The user changed the calculated dose |  | verified | HISTORY: the only boluses where the total differs from food plus correction. |  |  |
 | `override_direction` | text | Whether the change was up, down or none |  | verified | Follows from override_delta. |  |  |
 | `override_delta` | float | Units added or removed by the user | units | verified | Total minus food minus correction. |  |  |
-| `bolus_category` | text | Old single category |  | known_wrong |  |  | Hides meals and corrections inside overrides. Use the separate labels. |
+| `bolus_category` | text | Old single category |  | known_wrong | Compared with the separate labels: an override with carbs loses its meal. |  | Hides meals and corrections inside overrides. Use the separate labels. |
 
 ## `basal`
 
