@@ -172,7 +172,7 @@ COMMENT ON COLUMN basal.pump_serial IS 'Pump the row came from. Identifies a dev
 COMMENT ON COLUMN basal.seqnum IS 'Position in the pump''s own log. Always rises, even when the pump''s clock goes back. [verified]';
 COMMENT ON COLUMN basal.timestamp IS 'Pump clock time, labelled with the home time zone. Right for time of day. Off by the clock error when the pump''s clock was wrong, or by the zone difference while travelling. Use timestamp_utc for elapsed time. The pump''s clock also runs slow, by about a minute a month until it is next set. [verified]';
 COMMENT ON COLUMN basal.timestamp_utc IS 'Pump clock time converted to UTC. Worked out from the pump''s clock changes, and empty when they were not captured. Corrects zones and wrong settings but not slow drift, so it can be several minutes early. [under_review]';
-COMMENT ON COLUMN basal.commanded_rate IS 'Rate the pump was told to run (units per hour). Not the amount delivered. Use core.insulin_delivery. [verified]';
+COMMENT ON COLUMN basal.commanded_rate IS 'Rate the pump was told to run (units per hour). Not the amount delivered. Use core.insulin_delivery. A pump that nobody wears keeps logging 0, so a day of zeros is not a day without insulin (record 0205). [verified]';
 COMMENT ON COLUMN basal.rate_source IS 'What set the rate. [verified]';
 COMMENT ON COLUMN basal.profile_basal_rate IS 'Rate in the active profile (units per hour). [verified]';
 COMMENT ON COLUMN basal.algorithm_rate IS 'Rate Control-IQ asked for (units per hour). Empty when Control-IQ was not setting the rate. [verified]';

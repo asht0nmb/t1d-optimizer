@@ -205,7 +205,7 @@ def _insulin_features(
         bolus_total = float(bolus["insulin_units"].astype(float).sum())
 
     day = daily_insulin(
-        {"basal": frames.get("basal"), "suspension": frames.get("suspension")},
+        {n: frames.get(n) for n in ("basal", "suspension", "bolus")},
         days=[date], tz=tz, settings=settings,
     ).iloc[0]
     basal_total = float(day["basal_units"])
