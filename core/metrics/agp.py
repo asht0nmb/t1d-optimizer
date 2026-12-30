@@ -15,8 +15,8 @@ The ``hour`` column is the fractional hour-of-day of the bucket *start* (0.0,
 0.25, ..., 23.75 for 15-min buckets; 0..23 for hourly), so existing hourly
 callers keep integer-valued hours.
 
-The web shell mirrors this definition in SQL (``PERCENTILE_CONT`` by
-local time bucket); any change here must be reflected there.
+Every surface should display this result rather than recompute it
+(docs/decisions/0204).
 
 Core import rules apply: stdlib / pandas / numpy only.
 """
@@ -36,31 +36,24 @@ def _percentile_columns(percentiles: tuple[float, ...]) -> list[str]:
 
 
 def _circular_smooth(values: np.ndarray, window_bins: int) -> np.ndarray:
-    """Triangular-weighted circular (wrap-around) moving average.
+    """Triangular moving average over the day, wrapping at midnight.
 
-    The series is treated as periodic over the day: the array is padded on
-    both ends with its own opposite-end values, convolved with normalized
-    triangular weights, then trimmed back to its original length. With a flat
-    (zero-variance) input the output is unchanged; a spike near one edge bleeds
-    into the opposite edge, which is the wrap-around property AGP needs.
-
-    ``window_bins`` is the full window width (odd >= 3); even values are bumped
-    to the next odd value so the window is symmetric about each bin.
+    ``values`` holds every bin of the day in order. Empty bins are NaN: they
+    carry no weight and stay NaN, so distant bins are never treated as
+    neighbours. Even widths are raised to the next odd number.
     """
     n = values.size
-    if n == 0 or window_bins <= 1:
-        return values.astype(float, copy=True)
-    if window_bins % 2 == 0:
-        window_bins += 1
     half = window_bins // 2
-    # Triangular weights: 1, 2, ..., half+1, ..., 2, 1 (peak in the center).
-    ramp = np.arange(1, half + 2, dtype=float)
-    weights = np.concatenate([ramp, ramp[-2::-1]])
-    weights /= weights.sum()
-    # Circular pad: wrap the opposite ends so smoothing crosses midnight.
-    padded = np.concatenate([values[-half:], values, values[:half]])
-    smoothed = np.convolve(padded, weights, mode="valid")
-    return smoothed[:n]
+    if n == 0 or half < 1:
+        return values.astype(float, copy=True)
+    present = ~np.isnan(values)
+    filled = np.where(present, values, 0.0)
+    total, weight = np.zeros(n), np.zeros(n)
+    for shift in range(-half, half + 1):
+        w = half + 1 - abs(shift)
+        total += w * np.roll(filled, shift)
+        weight += w * np.roll(present, shift)
+    return np.where(present, total / np.where(weight > 0, weight, 1), np.nan)
 
 
 def agp_profile(
@@ -87,9 +80,8 @@ def agp_profile(
         bucket_minutes: Bucket width in minutes (must divide 1440). Default 15
             (96 buckets/day). Pass ``60`` for the legacy hourly profile.
         smooth: When True, apply a circular weighted moving average to each
-            percentile curve (wrap-around at midnight). Default True. Smoothing
-            only runs over the buckets present; if some buckets are empty the
-            curve is smoothed over the populated buckets in order.
+            percentile curve (wrap-around at midnight). Default True. Empty
+            buckets carry no weight.
         smooth_window_bins: Full width (in buckets) of the smoothing window.
 
     Returns:
@@ -114,6 +106,8 @@ def agp_profile(
     start_date = end_date - datetime.timedelta(days=days - 1)
     local_dates = local_ts.dt.date
     mask = (local_dates >= start_date) & (local_dates <= end_date)
+    # 0 is the pump's "no reading" marker (docs/decisions/0200).
+    mask &= pd.to_numeric(cgm_df["bg_mgdl"], errors="coerce") > 0
     if not mask.any():
         return pd.DataFrame(columns=columns)
 
@@ -145,8 +139,11 @@ def agp_profile(
         .reset_index(drop=True)
     )
 
-    if smooth and len(out) > 1:
+    if smooth and not out.empty:
+        slot = (out["hour"] * 60 / bucket_minutes).round().astype(int).to_numpy()
         for col in pcols:
-            out[col] = _circular_smooth(out[col].to_numpy(dtype=float), smooth_window_bins)
+            day = np.full(1440 // bucket_minutes, np.nan)
+            day[slot] = out[col].to_numpy(dtype=float)
+            out[col] = _circular_smooth(day, smooth_window_bins)[slot]
 
     return out

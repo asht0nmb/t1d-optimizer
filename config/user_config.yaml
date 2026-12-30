@@ -2,6 +2,23 @@ ingestion:
   timezone: "America/Los_Angeles"
   chunk_days: 30
   overlap_days: 1
+  # Pump clock: an offset within `tolerance` minutes of a multiple of `snap`
+  # minutes is taken to be that multiple (clocks are set by hand).
+  clock_snap_minutes: 15
+  clock_snap_tolerance_minutes: 10
+
+# A gap is this many minutes or more between two CGM readings. 15 means at
+# least two five-minute readings are missing.
+cgm_gaps:
+  min_minutes: 15
+  # A gap at least this long, with under this share of the basal rows a running
+  # pump writes, means the pump was not in use.
+  idle_min_hours: 24
+  idle_basal_share: 0.5
+
+# Cartridge, tubing and cannula steps this close together are one site change.
+site_changes:
+  step_window_minutes: 60
 
 bg_targets:
   low: 70
@@ -29,17 +46,37 @@ anomaly_detection:
   # sooner, raise it to require longer sustained flatness.
   flatline_consecutive_intervals: 12
 
+# Metric suite (core/metrics). Reasons for each value: docs/decisions/0200 to 0207.
+metrics:
+  sensor_low: 40                      # readings below this count as this
+  sensor_high: 400                    # readings above this count as this
+  duplicate_window_seconds: 150       # two readings closer than this are one
+  interpolate_max_gap_minutes: 15     # longer CGM gaps are never filled
+  day_min_coverage_pct: 70            # CGM needed for a day to count in daily averages
+  agp_min_days_per_bin: 5             # fewer days than this marks an AGP bin as sparse
+  basal_max_hold_minutes: 15          # a basal rate with no newer record counts this long
+  insulin_day_min_known_pct: 95       # basal record needed for a day to count
+  pump_idle_hours: 24                 # zero basal and no bolus for this long: no pump was worn
+  repeated_hour_commands: 18          # more basal commands than this in one hour: the clock was set back
+  meal_merge_minutes: 30              # carb entries this close are one meal
+  meal_window_minutes: 180            # how long after a meal the response is read
+  meal_baseline_max_age_minutes: 15   # oldest reading usable as the starting glucose
+  meal_min_coverage_pct: 70           # CGM needed after a meal
+  meal_min_count: 5                   # meals needed before a summary is shown
+  compare_min_days: 7                 # good days each period needs before two are compared
+
 site_change_detection:
-  # Minutes after a BatteryShutdownAlarm during which a logged site_change is
+  # Minutes after a battery shutdown alarm during which a logged site_change is
   # presumed to be a firmware-forced cartridge/tubing refill, not a real site
   # rotation. See docs/operating_docs/DATA_NOTES.md §2.
   forced_window_minutes: 120
-  # Minimum cartridge insulin_volume (units in the cartridge at fill time) that
+  # Minimum cartridge insulin_volume (the pump's first estimate of the fill:
+  # 40, 60, 120, 180 or 240, where 240 means 240 or more) that
   # overrides the forced-window heuristic: a fill this large inside the window
   # is treated as a genuine site change even after a pump-death restart.
   # Placeholder; dial in as more cartridge fills are observed.
   cartridge_real_fill_threshold: 220
-  # Maximum gap between consecutive OcclusionAlarm activations that still
+  # Maximum gap between consecutive occlusion alarms (2 or 26) that still
   # belong to the same site-failure cluster. See docs/operating_docs/DATA_NOTES.md §1.
   occlusion_cluster_window_minutes: 180
   # Minimum number of activated occlusions required to emit a cluster into
@@ -101,3 +138,102 @@ live_health:
   worker_cycle_stale_minutes: 15  # /status flags the worker itself as possibly down past this age (~3 missed 5-min cycles)
   outcome_counter_days: 14        # per-day cycle-outcome counters kept in the live_cron heartbeat meta
   cgm_recovery_fresh_minutes: 30  # unbroken fresh CGM required before the recovery note / closing an alerted episode (stops flapping on sparse readings)
+
+# RESEARCH parameters for the exploratory detection modules on
+# research/algorithm-improvements (detection/iob.py, detection/deviation_categorize.py).
+# NOT wired into production (live loop, nightly sync, dashboards). Values are the
+# prior in-code defaults, moved here unchanged; choosing/calibrating them is the
+# owner's call. Block is optional: missing keys fall back to the same defaults.
+research_detection:
+  iob:
+    dia_hours: 5.0                  # PLACEHOLDER insulin duration (hours); not calibrated
+    peak_minutes: 75.0              # PLACEHOLDER insulin activity peak (minutes)
+    baseline_lookback_days: 7       # trailing window for the rolling-median basal baseline
+  deviation_categorize:
+    noise_band_mgdl: 5.0            # |deviation| within this is "baseline"
+    bolus_lookback_minutes: 180.0   # bolus this far back can still explain a deviation
+    bolus_lookahead_minutes: 20.0   # late-bolus grace period
+    algorithm_lookback_minutes: 15.0  # recency window for algorithm-modulation tag
+
+# Offline forecasting research (forecasting/). Nothing here is used live.
+forecasting:
+  dia_hours: 5.0                  # insulin duration; with the peak below, tracks the pump's own IOB closely
+  peak_minutes: 65.0              # insulin activity peak, chosen by matching the pump's reported IOB
+  carb_absorption_minutes: 180.0  # assumed absorption time for logged carbs
+  carb_delay_minutes: 10.0        # assumed delay before carbs act (Loop uses the same)
+  correction_target_mgdl: 110.0   # correction target used to recover the ISF from past boluses
+  basal_baseline_days: 7          # trailing median used as "usual" basal
+  basal_hold_minutes: 60          # a basal rate is trusted this long after its last record
+  valid_bg_min: 40
+  valid_bg_max: 400
+  bg_fill_steps: 3                # 5-minute steps a reading may be carried forward inside a feature window
+  retired_pump_tail_days: 3       # drop each retired pump's last days (duplicated, clock-shifted rows)
+  dense_basal_rows_per_day: 100   # days with more closely spaced basal rows than this are treated as duplicated
+  dense_cgm_rows_per_day: 10      # same idea for live CGM readings (a pump clock set backwards)
+  horizons_minutes: [30, 60, 90, 120]
+  low_mgdl: 70.0
+  high_mgdl: 180.0
+
+# Retrospective pattern detection (forecasting/patterns.py, forecasting/episodes.py).
+patterns:
+  rise_window_minutes: 45         # window over which unexplained rise is summed
+  rise_deviation_mgdl: 45.0       # summed unexplained rise that opens an episode
+  rise_merge_minutes: 90          # crossings closer than this are one episode
+  carb_lookback_minutes: 180      # logged carbs this recent explain an episode
+  carb_lookahead_minutes: 60      # so do carbs logged this soon after it starts
+  block_hours: 3                  # time-of-day block length
+  window_days: 28                 # days per pattern scan
+  min_days: 14                    # days with data needed to test a block
+  fdr_q: 0.05                     # false-discovery rate across blocks
+  permutations: 1000
+  # Likely meals behind zero-carb override boluses (forecasting/override_meals.py, record 0308)
+  override_horizon_minutes: 180   # window after the bolus over which excess deviation is summed
+  override_isolation_minutes: 180 # no logged carbs this long before the bolus (or inside the window)
+  override_max_missing_steps: 6   # window steps allowed without a deviation value
+  override_implied_carbs_g: 15.0  # implied carbs at or above this flag less fall than the dose predicts
+  override_rise_minutes: 90       # a flagged bolus counts as food-like only if glucose rose within this long
+  override_rise_mgdl: 20          # ... by at least this much above its starting value
+  correction_min_bg_mgdl: 180.0   # control group: zero-carb user boluses given at or above this
+  meal_min_carbs_g: 15.0          # reference group: user boluses with at least this many carbs
+
+# ---------------------------------------------------------------------------
+# AI insights layer (insights/). Rules and reasons: docs/decisions/0400, 0401.
+# The min_* values are starting points chosen by judgment, not clinical
+# standards. Raising them gives fewer, larger findings.
+# ---------------------------------------------------------------------------
+insights:
+  blocks:                          # local-time [start_hour, end_hour); must cover the day once
+    overnight: [0, 6]
+    morning: [6, 11]
+    midday: [11, 17]
+    evening: [17, 24]
+  min_block_coverage: 0.7          # share of expected readings for a day's block to count
+  min_days: 10                     # valid days (or nights) needed before a pattern is judged
+  min_active_share: 0.7            # share of expected CGM readings needed to look for patterns
+  clear_p: 0.01                    # adjusted p at or below this is labelled "clear"
+  small_size_share: 0.5            # a clear difference this share of the needed size is noted, not reported
+  clear_low_day_share: 0.5         # lows on this share of days are labelled "clear"
+  max_insulin_off_minutes: 30      # a meal with insulin off this long is left out
+  day_block: 3                     # days that may resemble each other; shuffled together
+  min_group: 6                     # meals or days needed in the smaller group of a comparison
+  min_high_share: 0.35             # block_high: median share of the block above bg_targets.high
+  min_low_days: 3                  # block_low: fewest days with a low episode
+  min_low_day_share: 0.1           # block_low: fewest as a share of valid days
+  min_fasting_rise: 15             # mg/dL
+  min_recovery_difference: 30      # minutes
+  min_rise_difference: 25          # mg/dL
+  min_weekend_difference: 8        # percentage points of time in range
+  close_meal_minutes: 180          # a meal this soon after the previous one is "closely spaced"
+  min_meal_carbs: 10               # grams; smaller entries are not treated as meals
+  late_bolus_rise: 20              # mg/dL climb in the 30 min before a bolus that marks it late
+  false_discovery_rate: 0.05
+  permutations: 4000
+  model:
+    base_url: ""                   # OpenAI-compatible server, e.g. http://127.0.0.1:8080/v1; empty = no model
+    name: ""
+    timeout_seconds: 300
+    # false: findings are shown in the sentences code wrote, and the model only
+    # matches questions to findings. true: the model also rewords findings.
+    reword_findings: false
+    # Personal data goes only to a model on this machine unless the owner sets this to true.
+    allow_personal_data_off_device: false

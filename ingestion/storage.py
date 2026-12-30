@@ -15,6 +15,7 @@ the bootstrap script keep working unchanged on day one of Phase 1.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 # ── paths ────────────────────────────────────────────────────────────────────
 PROCESSED_DIR = Path("data/processed")
+UPGRADED_DIR = Path("data/upgraded")
 STATE_FILE = PROCESSED_DIR / STATE_FILENAME
 PIPELINE_VERSION_FILE = PROCESSED_DIR / PIPELINE_VERSION_FILENAME
 
@@ -51,6 +53,8 @@ __all__ = [
     "write_pipeline_version",
     "read_pipeline_version",
     "clean_all",
+    "reading_dir",
+    "set_aside",
 ]
 
 
@@ -140,7 +144,36 @@ def read_pipeline_version() -> int | None:
     return _default_storage().get_pipeline_version()
 
 
+def reading_dir() -> Path:
+    """The folder that commands which only read should use.
+
+    That is ``PROCESSED_DIR``, except when it is still in an older format and
+    ``main.py upgrade`` has made a relabelled copy since its last change.
+    """
+    def newest(folder: Path) -> float:
+        return max((p.stat().st_mtime for p in folder.glob("*.parquet")), default=0.0)
+
+    if read_pipeline_version() == PIPELINE_VERSION:
+        return PROCESSED_DIR
+    upgraded = newest(UPGRADED_DIR)
+    return UPGRADED_DIR if upgraded and upgraded >= newest(PROCESSED_DIR) else PROCESSED_DIR
+
+
 # ── housekeeping ─────────────────────────────────────────────────────────────
+
+def set_aside() -> Path | None:
+    """Move the stored files to a dated folder beside them, and return it.
+
+    A new full fetch can fail partway, and Tandem may no longer have what an
+    old pump once uploaded, so the previous copy is kept.
+    """
+    if not PROCESSED_DIR.exists() or not any(PROCESSED_DIR.iterdir()):
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    kept = PROCESSED_DIR.with_name(f"{PROCESSED_DIR.name}-before-{stamp}")
+    PROCESSED_DIR.rename(kept)
+    return kept
+
 
 def clean_all() -> None:
     """Delete all parquet files, the fetch-state file, and the version sidecar."""

@@ -24,12 +24,17 @@ from typing import Iterable
 
 import pandas as pd
 
+from core.bolus_labels import add_bolus_labels
+from core.metrics.windows import active_time, local_day_bounds
+from core.relabel import relabel
 from detection.config import get_config
+from detection.readings import glucose_values
 from ingestion.storage import load_df
 from ingestion.version_guard import warn_if_stale
 from ingestion.view_data import (
     VIEW_MODES,
     ViewMode,
+    basal_by_day,
     ensure_enriched,
     strip_enriched_columns,
 )
@@ -86,7 +91,7 @@ def _load_all_frames(view: ViewMode) -> dict[str, pd.DataFrame]:
     frames: dict[str, pd.DataFrame] = {}
     for name in _ALL_FRAMES:
         df = load_df(name)
-        frames[name] = df if df is not None else pd.DataFrame()
+        frames[name] = relabel(name, df) if df is not None else pd.DataFrame()
 
     if view == "enriched":
         config = get_config()
@@ -121,13 +126,17 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
     cgm = _filter_day(frames.get("cgm"), target)
     print(f"CGM readings: {len(cgm)}")
     if not cgm.empty:
-        bg = cgm["bg_mgdl"]
-        tir = ((bg >= low) & (bg <= high)).mean() * 100
-        print(f"  Mean BG: {bg.mean():.0f} mg/dL")
-        print(f"  Min/Max: {bg.min()} / {bg.max()} mg/dL")
-        print(f"  Time in range ({low}-{high}): {tir:.0f}%")
-        coverage = len(cgm) / 288 * 100
-        print(f"  Coverage: {coverage:.0f}% ({len(cgm)}/288 expected)")
+        bg = glucose_values(cgm, get_config())
+        if bg.empty:
+            print("  None of them holds a usable value")
+        else:
+            tir = ((bg >= low) & (bg <= high)).mean() * 100
+            print(f"  Mean BG: {bg.mean():.0f} mg/dL")
+            print(f"  Min/Max: {bg.min():.0f} / {bg.max():.0f} mg/dL")
+            print(f"  Time in range ({low}-{high}): {tir:.0f}%")
+        tz = str(cgm["timestamp"].dt.tz or get_config().raw["ingestion"]["timezone"])
+        expected = active_time(cgm, *local_day_bounds(target, tz=tz))[1]
+        print(f"  Coverage: {100 * len(bg) / expected:.0f}% ({len(bg)}/{expected} expected)")
 
     # ── Boluses ──────────────────────────────────────────────────
     bolus = _filter_day(frames.get("bolus"), target)
@@ -154,9 +163,15 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
     print(f"\nBasal entries: {len(basal)}")
     tdd_basal = 0.0
     if not basal.empty:
-        # Each entry covers 5 min; total daily dose = sum(rate * 5/60)
-        tdd_basal = (basal["commanded_rate"] * 5 / 60).sum()
+        delivered = basal_by_day(frames, [target]).loc[target]
+        tdd_basal = delivered["units"]
         print(f"  Total basal insulin: {tdd_basal:.2f} u")
+        print(
+            f"  Delivering none: {delivered['no_delivery_minutes']:.0f} min  |  "
+            f"No basal record: {delivered['unknown_minutes']:.0f} min"
+        )
+        if not delivered["complete"]:
+            print("  This total is not reliable: part of the day is unrecorded, repeated or on two pumps")
         sources = basal["rate_source"].value_counts()
         for src, cnt in sources.items():
             print(f"    {src}: {cnt} entries")
@@ -175,7 +190,7 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
             ts = pd.to_datetime(row["suspend_timestamp"]).strftime("%H:%M")
             dur = f"{row['duration_minutes']:.0f}min" if pd.notna(row["duration_minutes"]) else "ongoing"
             suspect = " [SUSPECT]" if row.get("pairing_suspect") else ""
-            alarm = row.get("alarm_name", None)
+            alarm = row.get("cause_name", None)
             alarm_str = f"  ({alarm})" if alarm and pd.notna(alarm) else ""
             print(f"    {ts}  {dur}  reason={row['suspend_reason']}{alarm_str}{suspect}")
 
@@ -189,7 +204,7 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
             print(f"\nMode changes: {len(mode_changes)}")
             for _, row in mode_changes.iterrows():
                 ts = pd.to_datetime(row["timestamp"]).strftime("%H:%M")
-                prev = row.get("previous_mode", "?")
+                prev = row.get("previous_state", "?")
                 print(f"    {ts}  {prev} → {row['event_subtype']}")
 
         if not site_changes.empty:
@@ -265,21 +280,23 @@ def _print_enriched_sections(
     target: date,
 ) -> None:
     """Print the additional sections the enriched view adds."""
-    # ── Bolus categories (requests) ──────────────────────────────
-    if not requests_day.empty and "bolus_category" in requests_day.columns:
-        print(f"\nBolus categories: {len(requests_day)}")
-        cat_counts = requests_day["bolus_category"].value_counts(dropna=False)
-        for cat, cnt in cat_counts.items():
-            print(f"    {cat}: {cnt}")
-        for _, row in requests_day.iterrows():
+    # ── Bolus labels (requests) ──────────────────────────────────
+    # A bolus can carry several, see docs/decisions/0004-bolus-labels.md.
+    if not requests_day.empty:
+        labelled = add_bolus_labels(requests_day)
+        names = {
+            "is_auto": "automatic", "has_meal": "meal",
+            "has_correction": "correction", "is_override": "override",
+        }
+        print(f"\nBolus labels: {len(labelled)} boluses, each can have more than one")
+        for col, name in names.items():
+            print(f"    {name}: {int(labelled[col].sum())}")
+        for _, row in labelled.iterrows():
             ts = pd.to_datetime(row["timestamp"]).strftime("%H:%M")
-            cat = row.get("bolus_category", "?")
-            src = row.get("bolus_source", "?")
-            delta = row.get("override_delta")
-            delta_str = ""
-            if pd.notna(delta):
-                delta_str = f"  override_delta={delta:+.2f}u"
-            print(f"    {ts}  source={src}  category={cat}{delta_str}")
+            carried = [name for col, name in names.items() if row[col]]
+            delta = row["override_delta"]
+            moved = f"  changed by {delta:+.2f}u" if pd.notna(delta) else ""
+            print(f"    {ts}  {', '.join(carried) or 'no label'}{moved}")
 
     # ── Forced site changes ─────────────────────────────────────
     site_changes = (

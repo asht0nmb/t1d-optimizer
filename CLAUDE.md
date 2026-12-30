@@ -29,6 +29,11 @@ uv run python main.py doctor              # check on-disk parquet matches PIPELI
 uv run python main.py update              # incremental pump fetch into data/processed/
 uv run python main.py check --date YYYY-MM-DD [--view enriched]
 uv run python main.py dashboard           # local Streamlit dashboard
+uv run python main.py audit               # data-quality checks, counts only (--against OLD_FOLDER for lost history)
+uv run python main.py upgrade             # relabel stored files into data/upgraded, no download
+uv run python main.py rebuild             # rebuild tables from the raw log archive into data/rebuilt
+uv run python main.py review --open       # web dashboard on this computer (--demo for made-up data)
+uv run python scripts/generate_data_docs.py   # after editing the alarm registry or field labels
 ```
 
 Web app (`apps/web/`): `npm run lint`, `npx tsc --noEmit`, `npm run test`, `npm run build`. CI runs all four plus pytest.
@@ -85,6 +90,8 @@ Web app (`apps/web/`): `npm run lint`, `npx tsc --noEmit`, `npm run test`, `npm 
 
 ## Reference docs
 
+- `docs/WALKTHROUGH.md`: plain-language tour of the December 2026 build and how to check it.
 - `docs/operating_docs/TECHNICAL_SPEC.md`: schema, storage layer and config reference. Its detection and roadmap sections predate the 2026-10-29 direction, so treat them as history.
 - `docs/operating_docs/DATA_ISSUES.md`: known data-quality problems. Check it before writing any cleaning rule.
+- `docs/operating_docs/DATA_REVIEW_2026-12-26.md`: what the v5 review found and changed. `DATA_CATALOG_V5.md` and `PUMP_CODES.md` beside it are generated.
 - `docs/operating_docs/DEPLOY.md`: deployment and Telegram setup runbook.

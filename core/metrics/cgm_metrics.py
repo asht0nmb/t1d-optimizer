@@ -37,9 +37,9 @@ _CV_STABLE_THRESHOLD = 36.0
 
 
 def _clean(bg) -> np.ndarray:
-    """Coerce to a 1-D float array with NaNs dropped."""
+    """Coerce to a 1-D float array without NaN or the "no reading" value 0."""
     arr = np.asarray(bg, dtype=float).ravel()
-    return arr[~np.isnan(arr)]
+    return arr[arr > 0]
 
 
 def time_in_bands(bg) -> dict[str, float]:

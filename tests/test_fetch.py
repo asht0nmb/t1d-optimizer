@@ -60,6 +60,11 @@ def patched_fetch(monkeypatch, three_pumps):
     monkeypatch.setattr(fetch, "load_fetch_state", container.load_fetch_state)
     monkeypatch.setattr(fetch, "save_fetch_state", container.save_fetch_state)
 
+    container.rebuild_derived = MagicMock(return_value={})
+    monkeypatch.setattr(fetch, "rebuild_derived", container.rebuild_derived)
+    monkeypatch.setattr(fetch, "read_pipeline_version", lambda: None)
+    monkeypatch.setattr(fetch, "RawArchive", container.RawArchive)
+
     return container
 
 
@@ -81,7 +86,8 @@ def _cgm_df(rows=1, serial="SN_A", start_ts=None):
 
 class TestRunFullFetch:
     def test_iterates_all_pumps_with_their_full_ranges(self, patched_fetch, three_pumps):
-        fetch.run_full_fetch()
+        with pytest.raises(fetch.IncompleteFetchError):
+            fetch.run_full_fetch()
 
         assert patched_fetch.fetch_pump_events.call_count == 3
         calls = patched_fetch.fetch_pump_events.call_args_list
@@ -111,7 +117,9 @@ class TestRunFullFetch:
             "basal": empty,
         }
 
-        fetch.run_full_fetch()
+        with pytest.raises(fetch.IncompleteFetchError, match="SN_B.*SN_C") as e:
+            fetch.run_full_fetch()
+        assert "SN_A" not in str(e.value)
 
         # save_df called exactly once for the non-empty frame
         assert patched_fetch.save_df.call_count == 1
@@ -123,7 +131,8 @@ class TestRunFullFetch:
         """_process_pump returns early if events list is empty ⇒ no build_all, no save."""
         patched_fetch.fetch_pump_events.return_value = FetchResult([], None)
 
-        fetch.run_full_fetch()
+        with pytest.raises(fetch.IncompleteFetchError):
+            fetch.run_full_fetch()
 
         patched_fetch.build_all.assert_not_called()
         patched_fetch.save_df.assert_not_called()
@@ -141,17 +150,40 @@ class TestRunFullFetch:
 
         fetch.run_full_fetch()
 
-        # save_fetch_state is called exactly once at the end of run_full_fetch
-        patched_fetch.save_fetch_state.assert_called_once()
         saved_state = patched_fetch.save_fetch_state.call_args.args[0]
         for pump in three_pumps:
             serial = str(pump["serialNumber"])
             assert serial in saved_state
             assert saved_state[serial]["last_successful_chunk_end"] == pump["maxDateWithEvents"][:10]
 
-    def test_save_fetch_state_still_called_when_all_pumps_empty(self, patched_fetch):
-        fetch.run_full_fetch()
-        patched_fetch.save_fetch_state.assert_called_once()
+    def test_a_failed_part_is_named_and_the_rest_is_stored(self, patched_fetch, three_pumps):
+        patched_fetch.get_pump_metadata.return_value = three_pumps[:1]
+        patched_fetch.fetch_pump_events.return_value = FetchResult(
+            [MagicMock()], "2023-01-28", 2, 1, ["2023-01-29 → 2023-02-25"]
+        )
+        patched_fetch.build_all.return_value = {"cgm": _cgm_df()}
+        with pytest.raises(fetch.IncompleteFetchError, match="2023-01-29 → 2023-02-25"):
+            fetch.run_full_fetch()
+        patched_fetch.save_df.assert_called_once()
+        state = patched_fetch.save_fetch_state.call_args.args[0]
+        assert state["SN_A"]["last_successful_chunk_end"] == "2023-01-28"
+
+    def test_a_failed_login_leaves_the_stored_files_in_place(self, patched_fetch, monkeypatch, tmp_path):
+        folder = tmp_path / "processed"
+        folder.mkdir()
+        (folder / "cgm.parquet").write_bytes(b"kept")
+        monkeypatch.setattr(fetch.store, "PROCESSED_DIR", folder)
+        patched_fetch.get_api.side_effect = RuntimeError("login refused")
+        with pytest.raises(RuntimeError, match="login refused"):
+            fetch.run_full_fetch(clean=True)
+        assert (folder / "cgm.parquet").read_bytes() == b"kept"
+
+    def test_tables_without_a_version_are_not_added_to(self, patched_fetch, monkeypatch, tmp_path):
+        (tmp_path / "basal.parquet").write_bytes(b"")
+        monkeypatch.setattr(fetch.store, "PROCESSED_DIR", tmp_path)
+        with pytest.raises(fetch.StaleDataError, match="no readable version"):
+            fetch.run_incremental_fetch()
+        patched_fetch.get_api.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

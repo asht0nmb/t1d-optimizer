@@ -10,64 +10,103 @@
  */
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222 47% 11%;
+    color-scheme: light;
+    --background: 158 22% 95%;
+    --foreground: 174 48% 13%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 174 48% 13%;
 
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 40%;
+    --muted: 160 20% 92%;
+    --muted-foreground: 174 17% 34%;
 
-    --primary: 222 47% 11%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 174 48% 16%;
+    --primary-foreground: 158 30% 97%;
 
-    --accent: 210 40% 94%;
-    --accent-foreground: 222 47% 11%;
+    --accent: 162 24% 88%;
+    --accent-foreground: 174 48% 13%;
 
-    --destructive: 0 72% 45%;
+    --destructive: 4 70% 42%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 214 32% 88%;
-    --input: 214 32% 84%;
-    --ring: 222 47% 40%;
+    --border: 162 17% 82%;
+    --input: 162 14% 70%;
+    --ring: 222 66% 42%;
 
     /* Semantic status tones (badges, freshness). */
-    --success: 142 60% 36%;
+    --success: 160 60% 28%;
     --success-foreground: 0 0% 100%;
-    --warning: 35 92% 42%;
+    --warning: 30 90% 34%;
     --warning-foreground: 0 0% 100%;
 
-    --radius: 0.5rem;
+    --radius: 0.375rem;
+
+    /*
+     * Chart roles. Glucose is a diverging scale: magenta below range, amber
+     * above, quiet green-grey inside, so only what left the range has color.
+     * Checked for color-vision deficiency; see docs/updates/2026-12-26-review-dashboard.md.
+     */
+    --c-very-low: #8c1470;
+    --c-low: #d458ae;
+    --c-in: #c3d3ce;
+    --c-high: #e3a008;
+    --c-very-high: #b9540c;
+    --c-trace: #17433f;
+    --c-target: #e6efec;
+    --c-basal: #6e9be8;
+    --c-meal: #2450b0;
+    --c-automatic: #12a594;
+    --c-correction: #7b3fbf;
+    --c-unknown: #7d8f8b;
+    --c-grid: #dbe5e1;
+    --c-axis: #9fb1ac;
+    --c-gap: #8fa39e;
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 96%;
+    color-scheme: dark;
+    --background: 176 34% 8%;
+    --foreground: 158 24% 92%;
 
-    --card: 222 40% 11%;
-    --card-foreground: 210 40% 96%;
+    --card: 176 33% 11.5%;
+    --card-foreground: 158 24% 92%;
 
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 70%;
+    --muted: 176 26% 16%;
+    --muted-foreground: 162 14% 69%;
 
-    --primary: 210 40% 96%;
-    --primary-foreground: 222 47% 11%;
+    --primary: 158 30% 90%;
+    --primary-foreground: 176 40% 10%;
 
-    --accent: 217 33% 20%;
-    --accent-foreground: 210 40% 96%;
+    --accent: 176 24% 20%;
+    --accent-foreground: 158 24% 94%;
 
-    --destructive: 0 63% 50%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 4 72% 62%;
+    --destructive-foreground: 176 40% 8%;
 
-    --border: 217 33% 22%;
-    --input: 217 33% 26%;
-    --ring: 213 70% 65%;
+    --border: 176 20% 22%;
+    --input: 176 14% 38%;
+    --ring: 218 80% 72%;
 
-    --success: 142 50% 45%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 92% 55%;
-    --warning-foreground: 222 47% 11%;
+    --success: 158 46% 56%;
+    --success-foreground: 176 40% 8%;
+    --warning: 40 84% 60%;
+    --warning-foreground: 176 40% 8%;
+
+    --c-very-low: #b02a8c;
+    --c-low: #d678bd;
+    --c-in: #35504c;
+    --c-high: #c99318;
+    --c-very-high: #c8420a;
+    --c-trace: #c9dcd6;
+    --c-target: #182f2e;
+    --c-basal: #769ae8;
+    --c-meal: #4060d4;
+    --c-automatic: #17a08f;
+    --c-correction: #a56fe0;
+    --c-unknown: #82938f;
+    --c-grid: #213937;
+    --c-axis: #48615d;
+    --c-gap: #6d847f;
   }
 }
 
@@ -84,5 +123,29 @@
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+}
+
+@layer components {
+  .axis-label {
+    font-size: 13px;
+    fill: hsl(var(--muted-foreground));
+    font-variant-numeric: tabular-nums;
+  }
+  .chart-note {
+    font-size: 13px;
+    fill: hsl(var(--foreground));
+  }
+  .figure-row {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

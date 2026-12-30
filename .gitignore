@@ -29,10 +29,13 @@ build/
 test_data/
 data/
 data/models/
+# A page of the web app, not data.
+!apps/web/app/data/
 *.csv
 *.parquet
 *.h5
 *.hdf5
+*.pkl
 
 # OS
 .DS_Store

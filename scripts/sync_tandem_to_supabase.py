@@ -1,7 +1,8 @@
 """Incremental Tandem ingestion → Supabase via SupabaseStorage.
 
 Fetches new pump events from tconnectsync, runs the full enrichment layer
-(``build_all`` with ``load_config()``), and upserts all nine data tables.
+(``build_all`` with ``load_config()``), upserts the tables read straight from
+the pump log, and rebuilds the derived ones from everything stored.
 Fetch-state bookmarks live in Postgres (``fetch_state``), not on disk.
 
 Usage:
@@ -57,10 +58,11 @@ if str(_PROJECT_ROOT) not in sys.path:
 import pandas as pd
 from dotenv import load_dotenv
 
-from core.schema import TABLES
+from core.schema import DERIVED_TABLES, TABLES
 from core.storage.records import FetchState, UpsertResult
 from core.storage.supabase import SupabaseStorage
-from ingestion.builders import build_all
+from ingestion.builders import build_all, build_pump_settings_df
+from ingestion.derive import known_clock_changes, rebuild_derived, refresh_stored_rows
 from ingestion import redaction
 from ingestion.client import fetch_pump_events, get_api, get_pump_metadata
 from ingestion.enrich import load_config
@@ -95,6 +97,7 @@ class PumpResult:
     processed: bool = False
     chunks_total: int = 0
     chunks_failed: int = 0
+    empty: bool = False
     alerts: list[HealthAlert] = field(default_factory=list)
 
 
@@ -248,6 +251,16 @@ def process_pump(
     else:
         logger.info("Pump %s: fetching %s → %s", serial_log, start, end)
 
+    if (
+        not is_active
+        and start_override is None
+        and end_override is None
+        and fetch_state is not None
+        and fetch_state.payload.get("source_max") == pump["maxDateWithEvents"]
+    ):
+        logger.info("Pump %s: retired and already complete, skipping", serial_log)
+        return PumpResult(processed=True)
+
     fetched = fetch_pump_events(
         api,
         device_id,
@@ -261,10 +274,17 @@ def process_pump(
     )
 
     if not events:
-        logger.info("Pump %s: no events returned", serial_log)
+        # Tandem reports events up to the window's end, so an empty answer
+        # means the fetch is broken, not that there was nothing to fetch.
+        logger.error("Pump %s: no events returned for a window that should have some", serial_log)
+        pump_result.empty = True
         return pump_result
 
-    dfs = build_all(events, serial, config)
+    changes = fetched.clock_changes
+    if storage is not None:
+        changes = known_clock_changes(storage, serial, changes)
+    dfs = build_all(events, serial, config, changes)
+    dfs["pump_settings"] = build_pump_settings_df(pump)
 
     if is_active:
         gap = check_pump_cgm_gap(
@@ -273,17 +293,17 @@ def process_pump(
         if gap is not None:
             pump_result.alerts.append(gap)
 
+    if storage is not None and not dry_run:
+        for name in refresh_stored_rows(storage, serial, dfs, changes, config):
+            logger.info("%s: stored rows corrected", name)
+
     for name in TABLES:
         df = dfs.get(name, pd.DataFrame())
         row_count = len(df) if not df.empty else 0
-        enriched_note = ""
-        if name == "requests" and row_count and "bolus_category" in df.columns:
-            enriched_note = " (enriched: bolus_category present)"
-        elif name in ("site_issues", "cgm_gaps") and row_count:
-            enriched_note = " (enriched derived table)"
-        logger.info("  %s: %d rows%s", name, row_count, enriched_note)
+        logger.info("  %s: %d rows", name, row_count)
 
-        if dry_run or row_count == 0:
+        # Derived tables only cover this window here; they are rebuilt below.
+        if dry_run or row_count == 0 or name in DERIVED_TABLES:
             continue
 
         assert storage is not None
@@ -295,6 +315,8 @@ def process_pump(
         return pump_result
 
     assert storage is not None
+    for name, count in rebuild_derived(storage, serial, config).items():
+        logger.info("%s: %d rows, rebuilt from full history", name, count)
     actual_min, actual_max = _collect_timestamp_bounds(dfs)
     payload: dict[str, Any] = {}
     # Bookmark = end of the contiguous successful prefix, never moved backward.
@@ -303,13 +325,18 @@ def process_pump(
     prior_end = (
         fetch_state.payload.get("last_successful_chunk_end") if fetch_state else None
     )
-    candidates = [str(v) for v in (prior_end, fetched.last_successful_end) if v]
+    reached = fetched.last_successful_end
+    if prior_end and start > str(prior_end):
+        reached = None  # a later --start leaves days in between that still need fetching
+    candidates = [str(v) for v in (prior_end, reached) if v]
     if candidates:
         payload["last_successful_chunk_end"] = max(candidates)
     if actual_min:
         payload["actual_min_date"] = actual_min
     if actual_max:
         payload["actual_max_date"] = actual_max
+    if not fetched.chunks_failed and start_override is None and end_override is None:
+        payload["source_max"] = pump["maxDateWithEvents"]
 
     storage.set_fetch_state(
         serial,
@@ -414,6 +441,15 @@ def run_sync(
     conn = None
     if not dry_run:
         storage, conn = _connect_storage()
+        stored_version = storage.get_pipeline_version()
+        if stored_version not in (None, PIPELINE_VERSION):
+            logger.error(
+                "The database holds pipeline v%s and this code writes v%s. "
+                "Follow docs/operating_docs/V5_CUTOVER.md first. Nothing was written.",
+                stored_version, PIPELINE_VERSION,
+            )
+            conn.close()
+            return 1
 
     processed_any = False
     chunks_failed = 0
@@ -441,6 +477,8 @@ def run_sync(
                 continue
             processed_any = processed_any or result.processed
             chunks_failed += result.chunks_failed
+            if result.empty and not result.chunks_failed:
+                exit_code = 1
             gap_alerts.extend(result.alerts)
 
         if not dry_run and storage is not None and processed_any:

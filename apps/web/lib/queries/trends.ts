@@ -2,6 +2,7 @@ import { queryRows } from "@/lib/queries/db";
 import { loadBgTargets } from "@/lib/config";
 import type { TirTrendPoint, TrendsResponse } from "@/lib/types/api";
 import { resolveAnchorDay, windowStart } from "@/lib/queries/window-anchor";
+import { cleanCgmSql } from "@/lib/cgm-clean";
 import { dayRangeUtc } from "@/lib/dates";
 
 interface TrendRow {
@@ -32,18 +33,16 @@ export async function fetchTrends(
   let pumpClause = "";
   if (pumpSerial) {
     params.push(pumpSerial);
-    pumpClause = `AND pump_serial = $${params.length}`;
+    pumpClause = `AND c.pump_serial = $${params.length}`;
   }
 
   const sql = `
-    WITH daily AS (
+    WITH ${cleanCgmSql(`c.timestamp >= $4::timestamptz AND c.timestamp < $5::timestamptz ${pumpClause}`)},
+    daily AS (
       SELECT
         (timestamp AT TIME ZONE $3)::date AS day,
         bg_mgdl
-      FROM cgm
-      WHERE timestamp >= $4::timestamptz
-        AND timestamp < $5::timestamptz
-        ${pumpClause}
+      FROM clean_cgm
     )
     SELECT
       day::text,

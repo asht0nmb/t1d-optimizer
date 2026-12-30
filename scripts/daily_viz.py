@@ -33,10 +33,13 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from core.alarm_registry import ALARMS, OCCLUSION_NAMES
 from detection.config import get_config
+from detection.readings import glucose_values
 from ingestion.storage import load_df
 from ingestion.version_guard import warn_if_stale
 from ingestion.view_data import (
+    basal_by_day,
     VIEW_MODES,
     ViewMode,
     ensure_enriched,
@@ -362,12 +365,12 @@ def build_daily_figure(
         return None
 
     # Compute stats
-    bg = cgm["bg_mgdl"]
+    bg = glucose_values(cgm, get_config())
     tir = ((bg >= low) & (bg <= high)).mean() * 100
     avg_bg = bg.mean()
     sd_bg = bg.std()
     tdd_bolus = bolus["insulin_units"].sum() if not bolus.empty else 0
-    tdd_basal = (basal["commanded_rate"] * 5 / 60).sum() if not basal.empty else 0
+    tdd_basal = basal_by_day(frames, [target]).loc[target, "units"]
     tdd = tdd_bolus + tdd_basal
     meals = requests[requests["carbs_g"] > 0] if not requests.empty else pd.DataFrame()
     total_carbs = meals["carbs_g"].sum() if not meals.empty else 0
@@ -483,11 +486,11 @@ def build_daily_figure(
     if not alarms.empty:
         # Major alarms: vertical lines
         _MAJOR_ALARM_LABELS = {
-            "BatteryShutdownAlarm": "Battery",
-            "OcclusionAlarm": "Occlusion",
-            "PumpResetAlarm": "Reset",
-            "EmptyCartridgeAlarm": "Empty",
-            "CartridgeAlarm": "Cartridge",
+            "battery_shutdown_alarm": "Battery",
+            **dict.fromkeys(sorted(OCCLUSION_NAMES), "Occlusion"),
+            "pump_reset_alarm": "Reset",
+            "empty_cartridge_alarm": "Empty",
+            **{s.name: "Cartridge" for s in ALARMS.values() if s.name.startswith("cartridge_")},
         }
         major = alarms[
             (alarms["category"] == "alarm")
@@ -681,9 +684,9 @@ def build_daily_figure(
             ax_basal.axvspan(s_start_t, s_end_t, alpha=0.3, color=C_SUSPEND, hatch="//")
 
             # Label with alarm name or suspend reason
-            alarm_name = row.get("alarm_name", None)
+            alarm_name = row.get("cause_name", None)
             if alarm_name and pd.notna(alarm_name):
-                label = alarm_name.replace("Alarm", "").replace("alarm", "").strip()
+                label = alarm_name.removesuffix("_alarm").replace("_", " ")
             else:
                 label = row.get("suspend_reason", "")
             if label:

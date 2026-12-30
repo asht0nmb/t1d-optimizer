@@ -91,7 +91,7 @@ def day_frames() -> dict[str, pd.DataFrame]:
         ],
         "category": ["alarm", "alert", "alert"],
         "action": ["activated", "activated", "cleared"],
-        "alarm_id": [1, 2, 2],
+        "alarm_id": [12, 14, 14],
         "alarm_name": ["BatteryShutdownAlarm", "cgm_out_of_range", "cgm_out_of_range"],
         "param1": [None, None, None],
         "param2": [None, None, None],
@@ -132,7 +132,7 @@ def test_sanity_check_original_view_default(capsys, day_frames) -> None:
     assert "SANITY CHECK: 2026-03-19" in out
     assert "CGM readings:" in out
     # Original view never mentions enriched-only sections.
-    assert "Bolus categories" not in out
+    assert "Bolus labels" not in out
     assert "Forced site changes" not in out
     assert "Site issues overlapping day" not in out
     assert "CGM gaps overlapping day" not in out
@@ -142,15 +142,15 @@ def test_sanity_check_original_view_explicit(capsys, day_frames) -> None:
     with _patch_load(day_frames):
         sanity_check(TARGET_DATE, view="original")
     out = capsys.readouterr().out
-    assert "Bolus categories" not in out
+    assert "Bolus labels" not in out
 
 
-def test_sanity_check_enriched_view_adds_bolus_category(capsys, day_frames) -> None:
+def test_sanity_check_enriched_view_adds_bolus_labels(capsys, day_frames) -> None:
     with _patch_load(day_frames):
         sanity_check(TARGET_DATE, view="enriched")
     out = capsys.readouterr().out
-    assert "Bolus categories" in out
-    assert "user_meal_and_correction" in out
+    assert "Bolus labels" in out
+    assert "meal, correction" in out
 
 
 def test_sanity_check_enriched_view_flags_forced_site_change(capsys, day_frames) -> None:
@@ -171,7 +171,7 @@ def test_sanity_check_enriched_view_shows_cgm_gaps(capsys, day_frames) -> None:
     assert "30" in out  # duration_minutes = 30
 
 
-def test_sanity_check_enriched_view_includes_override_delta_column(capsys) -> None:
+def test_sanity_check_enriched_view_shows_how_far_an_override_moved(capsys) -> None:
     tz = "America/Los_Angeles"
     day = pd.Timestamp("2026-03-19 10:00", tz=tz)
     override_requests = pd.DataFrame({
@@ -191,7 +191,7 @@ def test_sanity_check_enriched_view_includes_override_delta_column(capsys) -> No
     with _patch_load(frames):
         sanity_check(TARGET_DATE, view="enriched")
     out = capsys.readouterr().out
-    assert "override_delta" in out
+    assert "override  changed by" in out
     assert "+1.0" in out or "1.0" in out
 
 

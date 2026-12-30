@@ -170,3 +170,13 @@ class DetectionResult:
     anchor_timestamp: datetime
     payload: dict[str, Any]
     created_at: datetime
+
+
+def check_replacement(name: str, pump_serial: str, df: Any, key: tuple[str, ...]) -> None:
+    """Shared input check for ``Storage.replace_pump_rows``."""
+    if df.empty:
+        return
+    if set(df["pump_serial"]) != {pump_serial}:
+        raise ValueError(f"{name}: replacement rows must all belong to the given pump")
+    if df.duplicated(list(key)).any():
+        raise ValueError(f"{name}: replacement rows repeat a primary key")

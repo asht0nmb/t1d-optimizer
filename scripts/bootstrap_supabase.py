@@ -66,8 +66,10 @@ except ImportError:  # pragma: no cover - exercised before psycopg2 is installed
     psycopg2 = None  # type: ignore[assignment]
     execute_values = None  # type: ignore[assignment]
 
+from core.schema import TABLES
 from core.storage._postgres_converters import COLUMN_SPECS, CONVERTERS
-from ingestion.storage import PARQUET_FILES, PROCESSED_DIR
+from ingestion.pipeline_version import PIPELINE_VERSION
+from ingestion.storage import PARQUET_FILES, PROCESSED_DIR, read_pipeline_version
 
 # Mirror ``main.py``: pick up SUPABASE_DB_URL (and friends) from the
 # repo-root ``.env`` automatically so callers don't have to ``source .env``
@@ -79,20 +81,15 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BATCH_SIZE = 5000
 
-# (table_name, primary-key columns) — must mirror db/migrations/0001_init.sql.
-# Kept here (rather than imported from ``core.schema.TABLES``) because the
-# bootstrap pre-dates the schema registry; convergence is a follow-up.
 TABLE_SPECS: list[tuple[str, list[str]]] = [
-    ("cgm",         ["pump_serial", "seqnum"]),
-    ("bolus",       ["pump_serial", "bolus_id"]),
-    ("requests",    ["pump_serial", "bolus_id"]),
-    ("basal",       ["pump_serial", "timestamp"]),
-    ("suspension",  ["pump_serial", "suspend_timestamp"]),
-    ("events",      ["pump_serial", "seqnum"]),
-    ("alarms",      ["pump_serial", "seqnum"]),
-    ("site_issues", ["pump_serial", "first_occlusion_ts"]),
-    ("cgm_gaps",    ["pump_serial", "start_ts"]),
+    (name, list(spec.primary_key)) for name, spec in TABLES.items()
 ]
+
+
+# Any pump history has rows in these, so a missing file is a mistake.
+REQUIRED_TABLES = frozenset({
+    "cgm", "bolus", "requests", "basal", "events", "alarms", "pumping_events",
+})
 
 
 # ── parquet I/O ──────────────────────────────────────────────────────────────
@@ -101,6 +98,8 @@ def load_parquet(name: str) -> pd.DataFrame:
     """Read ``data/processed/<name>.parquet`` into a DataFrame."""
     path = PROCESSED_DIR / PARQUET_FILES[name]
     if not path.exists():
+        if name not in REQUIRED_TABLES:
+            return pd.DataFrame()  # no such event in this history
         raise FileNotFoundError(
             f"missing parquet for table {name!r}: {path} "
             f"(run `uv run python main.py fetch` first)"
@@ -282,6 +281,15 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "error: SUPABASE_DB_URL is not set. Use the Supabase 'Direct connection' "
             "string (port 5432, host db.<project>.supabase.co), not the pooler.",
+            file=sys.stderr,
+        )
+        return 2
+
+    found = read_pipeline_version()
+    if found != PIPELINE_VERSION:
+        print(
+            f"error: data/processed holds pipeline v{found}, this code loads "
+            f"v{PIPELINE_VERSION}. Run `uv run python main.py fetch --clean` first.",
             file=sys.stderr,
         )
         return 2

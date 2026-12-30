@@ -217,12 +217,12 @@ def _boluses(units_list: list[float], the_date: date = DATE) -> pd.DataFrame:
 def _basal_constant_rate(
     rate_u_per_hr: float, the_date: date = DATE
 ) -> pd.DataFrame:
-    """24 basal rows at 00:00, 01:00, ..., 23:00 with a constant rate."""
+    """One basal row every 5 minutes with a constant rate, as the pump logs."""
     rows = []
-    for h in range(24):
+    for i in range(288):
         rows.append(
             {
-                "timestamp": _ts(the_date, h, 0),
+                "timestamp": _ts(the_date, i // 12, i % 12 * 5),
                 "commanded_rate": float(rate_u_per_hr),
                 "rate_source": "profile",
                 "pump_serial": "TEST",
@@ -324,6 +324,12 @@ class TestDailyFeatures:
         assert f["tir_70_180"] == pytest.approx(188 / 288, abs=1e-6)
         assert f["time_above_180"] == 0.0
         assert f["time_above_250"] == 0.0
+
+    def test_zero_readings_are_not_glucose(self, default_config):
+        frames = _empty_frames_with(cgm=_mixed_day_cgm({0: 100, 150: 188}))
+        feats = daily_features(frames, DATE, default_config)
+        assert feats["mean_bg"] == 150
+        assert feats["time_below_70"] == 0
 
     def test_above_180_and_250_split(self, default_config):
         # 100 at 200 (above 180, <=250), 80 at 220 (above 180, <=250),
@@ -635,5 +641,6 @@ class TestDailyFeatures:
             "alarm_count",
             "suspension_minutes",
             "out_of_range_minutes",
+            "insulin_complete",
         }
         assert set(f.keys()) == expected_keys

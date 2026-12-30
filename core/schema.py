@@ -1,14 +1,8 @@
 """Schema registry: single source of truth for table identity.
 
 Owns the canonical (logical) table name, primary key columns, and time
-column for every storage table. Does NOT own column type definitions —
-Postgres types live canonically in `db/migrations/0001_init.sql`, and
-parquet infers from pandas dtypes.
-
-Both `ParquetStorage` and (the eventual) `SupabaseStorage` consume this
-registry. `scripts/bootstrap_supabase.py` will migrate to importing
-`TABLES` from here in a follow-up PR so its `TABLE_SPECS` list isn't a
-second source of truth.
+column for every storage table. Columns and their meanings live in
+`core/field_labels.py`.
 """
 
 from __future__ import annotations
@@ -37,17 +31,43 @@ class TableSpec:
     time_column: str
 
 
+def _t(name: str, key: tuple[str, ...], time_column: str = "timestamp") -> TableSpec:
+    return TableSpec(name, ("pump_serial", *key), time_column)
+
+
+# Keys use the pump's log position wherever one exists. Keying on a time let a
+# re-fetch under another time-zone label insert every row a second time.
 TABLES: dict[str, TableSpec] = {
-    "cgm":         TableSpec("cgm",         ("pump_serial", "seqnum"),            "timestamp"),
-    "bolus":       TableSpec("bolus",       ("pump_serial", "bolus_id"),          "timestamp"),
-    "requests":    TableSpec("requests",    ("pump_serial", "bolus_id"),          "timestamp"),
-    "basal":       TableSpec("basal",       ("pump_serial", "timestamp"),         "timestamp"),
-    "suspension":  TableSpec("suspension",  ("pump_serial", "suspend_timestamp"), "suspend_timestamp"),
-    "events":      TableSpec("events",      ("pump_serial", "seqnum"),            "timestamp"),
-    "alarms":      TableSpec("alarms",      ("pump_serial", "seqnum"),            "timestamp"),
-    "site_issues": TableSpec("site_issues", ("pump_serial", "first_occlusion_ts"),"first_occlusion_ts"),
-    "cgm_gaps":    TableSpec("cgm_gaps",    ("pump_serial", "start_ts"),          "start_ts"),
+    t.name: t
+    for t in (
+        # Read straight from the pump log.
+        _t("cgm", ("seqnum",)),
+        _t("bolus", ("bolus_id",)),
+        _t("requests", ("bolus_id",)),
+        _t("basal", ("seqnum",)),
+        _t("pumping_events", ("seqnum",)),
+        _t("events", ("seqnum",)),
+        _t("alarms", ("seqnum",)),
+        _t("alarm_annunciations", ("seqnum",)),
+        _t("cgm_connection", ("seqnum",)),
+        _t("pump_status", ("seqnum",)),
+        _t("bg_readings", ("seqnum",)),
+        _t("pump_clock_changes", ("seqnum",)),
+        _t("pump_settings", ("captured_at", "profile_id", "start_minute"), "captured_at"),
+        # Rebuilt from the tables above.
+        _t("suspension", ("start_seqnum",), "suspend_timestamp"),
+        _t("site_issues", ("first_occlusion_ts",), "first_occlusion_ts"),
+        _t("site_changes", ("start_seqnum",), "started_at"),
+        _t("cgm_sessions", ("start_seqnum",), "started_at"),
+        _t("cgm_gaps", ("start_ts", "kind"), "start_ts"),
+    )
 }
+
+# Replaced as a whole, per pump, whenever new events arrive. Pairing events
+# inside one fetch window left intervals open and dropped resumes.
+DERIVED_TABLES: tuple[str, ...] = (
+    "suspension", "site_issues", "site_changes", "cgm_sessions", "cgm_gaps",
+)
 
 
 def get_spec(name: str) -> TableSpec:

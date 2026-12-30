@@ -66,14 +66,15 @@ class TestSuspensionEdgeCases:
         assert not df.iloc[1]["pairing_suspect"]
 
     def test_resume_then_suspend_resume(self):
-        """Leading orphan resume, then a normal pair. Orphan resume is discarded."""
+        """Leading orphan resume, then a normal pair. Both are kept."""
         t0 = datetime(2026, 3, 20, 9, 0, tzinfo=PST)
         t1 = datetime(2026, 3, 20, 10, 0, tzinfo=PST)
         t2 = datetime(2026, 3, 20, 10, 20, tzinfo=PST)
         events = [_resume(t0), _suspend(t1), _resume(t2)]
         df = build_suspension_df(events, SERIAL)
-        assert len(df) == 1
-        assert df.iloc[0]["duration_minutes"] == pytest.approx(20.0)
+        assert df["pairing_status"].tolist() == ["resume_only", "paired"]
+        assert df["resume_timestamp"].tolist() == [t0, t2]
+        assert df.iloc[1]["duration_minutes"] == pytest.approx(20.0)
 
     def test_triple_suspend_one_resume(self):
         """Three suspends then one resume: first two closed by next suspend, third by resume."""
@@ -111,12 +112,12 @@ class TestSuspensionEdgeCases:
         df = build_suspension_df(events, SERIAL)
         assert df.iloc[0]["suspend_reason"] == "unknown"
 
-    def test_insulin_at_suspend_preserved(self):
+    def test_cartridge_units_at_suspend_preserved(self):
         t0 = datetime(2026, 3, 20, 10, 0, tzinfo=PST)
         t1 = t0 + timedelta(minutes=10)
         events = [_suspend(t0, insulin=157), _resume(t1)]
         df = build_suspension_df(events, SERIAL)
-        assert df.iloc[0]["insulin_at_suspend"] == 157
+        assert df.iloc[0]["cartridge_units_at_suspend"] == 157
 
     def test_empty_events(self):
         df = build_suspension_df([], SERIAL)
@@ -140,8 +141,8 @@ class TestSuspensionEdgeCases:
         ]
         df = build_suspension_df(events, SERIAL)
         assert len(df) == 1
-        assert df.iloc[0]["alarm_id"] == 12
-        assert df.iloc[0]["alarm_name"] == "BatteryShutdownAlarm"
+        assert df.iloc[0]["cause_id"] == 12
+        assert df.iloc[0]["cause_name"] == "battery_shutdown_alarm"
 
     def test_alarm_collision_order_independent(self):
         """Same scenario as above but with the alarm events listed in the
@@ -157,5 +158,5 @@ class TestSuspensionEdgeCases:
         ]
         df = build_suspension_df(events, SERIAL)
         assert len(df) == 1
-        assert df.iloc[0]["alarm_id"] == 2
-        assert df.iloc[0]["alarm_name"] == "OcclusionAlarm"
+        assert df.iloc[0]["cause_id"] == 2
+        assert df.iloc[0]["cause_name"] == "occlusion_alarm"

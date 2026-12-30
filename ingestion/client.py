@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from dotenv import load_dotenv
 from tconnectsync.api.tandemsource import TandemSourceApi
 
+from core.pump_clock import ClockChange
+from ingestion.raw_log import RawWindow, clock_changes, fetch_window, parse_events
 from ingestion.redaction import mask_serial, protect_identifiers, quiet_tconnectsync
 
 logger = logging.getLogger(__name__)
@@ -30,6 +32,9 @@ class FetchResult:
     chunks_total: int = 0
     chunks_failed: int = 0
     failed_ranges: list[str] = field(default_factory=list)
+    clock_changes: list[ClockChange] = field(default_factory=list)
+    # The responses themselves, by date range, for the local archive.
+    windows: list[tuple[str, str, RawWindow]] = field(default_factory=list)
 
 
 def get_api() -> TandemSourceApi:
@@ -68,6 +73,10 @@ def get_pump_metadata(api: TandemSourceApi) -> list[dict]:
         min_date = data_range.get("start")
         max_date = data_range.get("end")
         if not min_date or not max_date:
+            logger.warning(
+                "Pump %s: Tandem gives no date range, skipped",
+                mask_serial(str(pump.get("serialNumber") or "")),
+            )
             continue
         normalized.append({
             **pump,
@@ -85,7 +94,7 @@ def fetch_pump_events(
     start_date: str,
     end_date: str,
     pump_serial: str,
-    chunk_days: int = 30,
+    chunk_days: int = 28,
 ) -> FetchResult:
     """
     Fetch all events for one pump in date-range chunks.
@@ -101,7 +110,7 @@ def fetch_pump_events(
         start_date: "YYYY-MM-DD"
         end_date: "YYYY-MM-DD"
         pump_serial: For logging only (always logged masked to the last 4)
-        chunk_days: Days per API request (default 30)
+        chunk_days: Days per API request (default 28, the server's limit)
 
     Returns:
         A :class:`FetchResult`; see its docstring for the bookmark semantics.
@@ -111,18 +120,20 @@ def fetch_pump_events(
     end = date.fromisoformat(end_date)
 
     # Consecutive chunks share a boundary date: chunk N ends on date X and
-    # chunk N+1 starts on the same date X. Whether pump_events treats
-    # max_date as inclusive or exclusive determines whether events on date X
-    # are double-counted. Downstream dedup in storage.save_df collapses any
-    # duplicates, so this is safe either way.
+    # chunk N+1 starts on the same date X, so events on date X arrive twice.
+    # Repeats are dropped below by log position.
     chunks = []
     chunk_start = start
     while chunk_start < end:
         chunk_end = min(chunk_start + timedelta(days=chunk_days), end)
         chunks.append((chunk_start, chunk_end))
         chunk_start = chunk_end
+    if start == end:
+        chunks.append((start, end))
 
     all_events = []
+    seen: set[int] = set()
+    windows: list[tuple[str, str, RawWindow]] = []
     succeeded = 0
     failed = 0
     failed_ranges = []
@@ -134,15 +145,18 @@ def fetch_pump_events(
         end_str = c_end.isoformat()
 
         try:
-            events_iter = api.pump_events(
-                device_id,
-                min_date=start_str,
-                max_date=end_str,
-                fetch_all_event_types=True,
-            )
-            chunk_events = list(events_iter)
+            window = fetch_window(api, device_id, start_str, end_str)
+            chunk_events = [
+                e for e in parse_events(window.events) if e.seqNum not in seen
+            ]
+            seen.update(e.seqNum for e in chunk_events)
             all_events.extend(chunk_events)
+            windows.append((start_str, end_str, window))
             succeeded += 1
+            if not window.events:
+                logger.warning(
+                    "Pump %s: Tandem has no events for %s → %s", serial_log, start_str, end_str
+                )
             if prefix_intact:
                 last_successful_end = end_str
             logger.info(
@@ -172,4 +186,8 @@ def fetch_pump_events(
         chunks_total=len(chunks),
         chunks_failed=failed,
         failed_ranges=failed_ranges,
+        clock_changes=clock_changes(
+            {c["sequenceNumber"]: c for _, _, w in windows for c in w.clock_changes}.values()
+        ),
+        windows=windows,
     )

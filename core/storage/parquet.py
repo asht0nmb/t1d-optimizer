@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from core.schema import get_spec
+from core.schema import TABLES, get_spec
 from core.storage.memory import _require_tz_aware
 from core.storage.records import (
     AlertInsertResult,
@@ -37,6 +37,7 @@ from core.storage.records import (
     DetectionResult,
     FetchState,
     UpsertResult,
+    check_replacement,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,36 +51,12 @@ def _isna(value: object) -> bool:
         return False
 
 
-# Logical-name → parquet filename. Kept identical to the names that
-# used to live in ``ingestion.storage.PARQUET_FILES`` so the on-disk
-# layout doesn't change. Re-exported from ``ingestion.storage`` for
-# backward compatibility.
-PARQUET_FILES: dict[str, str] = {
-    "cgm": "cgm.parquet",
-    "bolus": "bolus.parquet",
-    "requests": "requests.parquet",
-    "basal": "basal.parquet",
-    "suspension": "suspension.parquet",
-    "events": "events.parquet",
-    "alarms": "alarms.parquet",
-    "site_issues": "site_issues.parquet",
-    "cgm_gaps": "cgm_gaps.parquet",
-}
+# Logical name → parquet filename. Re-exported from ``ingestion.storage``.
+PARQUET_FILES: dict[str, str] = {name: f"{name}.parquet" for name in TABLES}
 
-# Dedup keys per logical table; ORDER matters because the first key is
-# the column we sort by after dedup (matches the legacy behavior).
-# Kept identical to ``ingestion.storage.DEDUP_KEYS`` and re-exported
-# for backward compatibility.
+# Columns that identify a row, from the schema registry.
 DEDUP_KEYS: dict[str, list[str]] = {
-    "cgm": ["seqnum", "pump_serial"],
-    "bolus": ["bolus_id", "pump_serial"],
-    "requests": ["bolus_id", "pump_serial"],
-    "basal": ["timestamp", "pump_serial"],
-    "suspension": ["suspend_timestamp", "pump_serial"],
-    "events": ["pump_serial", "seqnum"],
-    "alarms": ["seqnum", "pump_serial"],
-    "site_issues": ["first_occlusion_ts", "pump_serial"],
-    "cgm_gaps": ["start_ts", "pump_serial"],
+    name: list(spec.primary_key) for name, spec in TABLES.items()
 }
 
 # Sidecar filenames (relative to root).
@@ -100,6 +77,19 @@ _ALERT_COLS = (
     "delivery",
 )
 _DETECTION_COLS = ("kind", "anchor_timestamp", "payload", "created_at")
+
+
+def _write_parquet(df: pd.DataFrame, path: Path) -> None:
+    """Write beside the file, then swap, so a crash never leaves half a table."""
+    partial = path.with_name(path.name + ".part")
+    df.to_parquet(partial, index=False)
+    partial.replace(path)
+
+
+def _write_text(path: Path, text: str) -> None:
+    partial = path.with_name(path.name + ".part")
+    partial.write_text(text)
+    partial.replace(path)
 
 
 class ParquetStorage:
@@ -184,14 +174,13 @@ class ParquetStorage:
             combined = df.copy()
 
         dedup_cols = DEDUP_KEYS[name]
-        combined = combined.drop_duplicates(subset=dedup_cols, keep="first")
+        # A blank key identifies nothing, so such rows are never duplicates.
+        keyed = combined[dedup_cols].notna().all(axis=1)
+        combined = combined[~(keyed & combined.duplicated(dedup_cols, keep="first"))]
 
-        # Sort by the first dedup key (legacy parity); falls back to the
-        # spec's time column for the new tables that aren't in DEDUP_KEYS.
-        sort_col = dedup_cols[0] if dedup_cols else spec.time_column
-        combined = combined.sort_values(sort_col).reset_index(drop=True)
+        combined = combined.sort_values(spec.time_column, kind="stable").reset_index(drop=True)
 
-        combined.to_parquet(path, index=False)
+        _write_parquet(combined, path)
         logger.info(
             "Saved %s: %d rows → %s", name, len(combined), path
         )
@@ -242,8 +231,29 @@ class ParquetStorage:
         # Empty after delete → write the empty (but typed) frame back
         # rather than removing the file, so version_guard doesn't see
         # the table disappear.
-        kept.to_parquet(path, index=False)
+        _write_parquet(kept, path)
         return deleted
+
+    def replace_pump_rows(
+        self, name: str, pump_serial: str, df: pd.DataFrame
+    ) -> int:
+        spec = get_spec(name)
+        check_replacement(name, pump_serial, df, spec.primary_key)
+        path = self._table_path(name)
+        parts = [df]
+        if path.exists():
+            old = pd.read_parquet(path)
+            if not old.empty:
+                parts.insert(0, old[old["pump_serial"] != pump_serial])
+        kept = [p for p in parts if not p.empty]
+        out = (
+            pd.concat(kept, ignore_index=True)
+            .sort_values(spec.time_column, kind="stable").reset_index(drop=True)
+            if kept else parts[0].iloc[:0]
+        )
+        self.root.mkdir(parents=True, exist_ok=True)
+        _write_parquet(out, path)
+        return len(df)
 
     # ── fetch state ─────────────────────────────────────────────────
 
@@ -278,7 +288,7 @@ class ParquetStorage:
 
     def _write_state_file(self, payload: dict[str, object]) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
-        self._state_path().write_text(json.dumps(payload, indent=2))
+        _write_text(self._state_path(), json.dumps(payload, indent=2))
         logger.info("Fetch state saved → %s", self._state_path())
 
     @staticmethod
@@ -413,7 +423,7 @@ class ParquetStorage:
         with `json.loads(...)` without changes.
         """
         self.root.mkdir(parents=True, exist_ok=True)
-        self._state_path().write_text(json.dumps(state, indent=2))
+        _write_text(self._state_path(), json.dumps(state, indent=2))
         logger.info("Fetch state saved → %s", self._state_path())
 
     # ── pipeline version ────────────────────────────────────────────
@@ -437,7 +447,7 @@ class ParquetStorage:
             "version": int(version),
             "written_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
-        self._version_path().write_text(json.dumps(payload, indent=2))
+        _write_text(self._version_path(), json.dumps(payload, indent=2))
 
     # ── alerts ──────────────────────────────────────────────────────
 
@@ -488,7 +498,7 @@ class ParquetStorage:
         self.root.mkdir(parents=True, exist_ok=True)
         if not records:
             empty = pd.DataFrame(columns=list(_ALERT_COLS))
-            empty.to_parquet(self._alerts_path(), index=False)
+            _write_parquet(empty, self._alerts_path())
             return
         rows = [
             {
@@ -502,7 +512,7 @@ class ParquetStorage:
             }
             for r in records
         ]
-        pd.DataFrame(rows).to_parquet(self._alerts_path(), index=False)
+        _write_parquet(pd.DataFrame(rows), self._alerts_path())
 
     def record_alert(self, alert: AlertRecord) -> AlertInsertResult:
         _require_tz_aware(alert.sent_at, "AlertRecord.sent_at")
@@ -585,7 +595,7 @@ class ParquetStorage:
         self.root.mkdir(parents=True, exist_ok=True)
         if not records:
             empty = pd.DataFrame(columns=list(_DETECTION_COLS))
-            empty.to_parquet(self._detections_path(), index=False)
+            _write_parquet(empty, self._detections_path())
             return
         rows = [
             {
@@ -596,7 +606,7 @@ class ParquetStorage:
             }
             for r in records
         ]
-        pd.DataFrame(rows).to_parquet(self._detections_path(), index=False)
+        _write_parquet(pd.DataFrame(rows), self._detections_path())
 
     def record_detection_result(self, result: DetectionResult) -> None:
         records = self._load_detections()

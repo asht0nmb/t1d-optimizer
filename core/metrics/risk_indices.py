@@ -28,7 +28,7 @@ _CLAMP_HIGH = 600.0
 
 def _clean(bg) -> np.ndarray:
     arr = np.asarray(bg, dtype=float).ravel()
-    return arr[~np.isnan(arr)]
+    return arr[arr > 0]  # drops NaN and the "no reading" zero
 
 
 def _f_transform(arr: np.ndarray) -> np.ndarray:
@@ -70,3 +70,16 @@ def gri(*, tbr2: float, tbr1: float, tar1: float, tar2: float) -> dict[str, floa
         "gri_hypo": float(hypo),
         "gri_hyper": float(hyper),
     }
+
+
+def adrr(days: list) -> float | None:
+    """Average daily risk range: mean over days of the largest low risk plus the
+    largest high risk seen that day (docs/decisions/0202). Days without readings
+    are skipped; ``None`` when none are left."""
+    daily = []
+    for day in days:
+        arr = _clean(day)
+        if arr.size:
+            f = _f_transform(arr)
+            daily.append(10.0 * (min(f.min(), 0.0) ** 2 + max(f.max(), 0.0) ** 2))
+    return float(np.mean(daily)) if daily else None

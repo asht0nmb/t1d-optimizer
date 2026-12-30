@@ -43,7 +43,7 @@ def test_all_tir_callers_agree_with_core(default_config):
     # apps/local/chart_prep.py — DayStats.tir_pct via _compute_stats
     cgm = pd.DataFrame({"bg_mgdl": _BG})
     empty = pd.DataFrame()
-    stats = _compute_stats(cgm, empty, empty, empty, low=_LOW, high=_HIGH)
+    stats = _compute_stats(cgm, empty, 0.0, empty, low=_LOW, high=_HIGH)
     assert stats.tir_pct == pytest.approx(shared)
 
     # detection/features.py — returns the SAME value as a fraction (0–1).

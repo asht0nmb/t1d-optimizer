@@ -37,6 +37,8 @@ uv sync                                  # install
 cp .env.example .env                     # add t:connect credentials
 uv run python main.py fetch              # pull pump history → data/processed/*.parquet
 uv run python main.py doctor             # verify the pipeline state
+uv run python main.py review --demo      # Web dashboard with synthetic data (needs Node.js)
+uv run python main.py review --open      # Web dashboard with your own data, on this computer only
 uv run python main.py dashboard          # Streamlit dashboard at localhost:8501
 ```
 
@@ -129,6 +131,22 @@ Everything under `core/` is a set of pure functions over normalized DataFrames a
 Ingestion turns the raw device feeds into nine normalized tables, and an enrichment stage adds the domain logic. It categorizes each bolus and separates a forced site change after a battery shutdown from a real infusion-set rotation. It groups occlusions into suspected site failures and flags Control-IQ automated corrections so they are not counted as meal coverage.
 
 The cloud deployment runs the dashboard on Next.js and Vercel, stores data in Supabase Postgres with auth, takes inbound Telegram commands through a webhook, and syncs the pump nightly through a GitHub Actions workflow. The live loop is built to run from an external cron service hitting a Vercel function every five minutes. It has been paused since 2026-10-29.
+
+## Attribution
+
+`detection/iob.py` and `detection/deviation.py` port formulas from the
+[oref](https://github.com/openaps/oref0) artificial-pancreas algorithm
+family, specifically
+[nightscout/trio-oref](https://github.com/nightscout/trio-oref) (MIT
+License, commit `8282ce71a57d09a160e92ecd2baf28a70c89694d`): the
+exponential insulin-action curve from `lib/iob/calculate.js`
+(`iobCalcExponential`, itself citing
+[LoopKit/Loop#388](https://github.com/LoopKit/Loop/issues/388)) and the
+delta-normalization scheme from `lib/glucose-get-last.js`.
+`detection/episode_boundary.py` ports the deviation max/min slope-tracking
+loop from `lib/determine-basal/cob.js`. Each source file's docstring
+records the exact commit, license text, and what was/was not ported. See
+`docs/algorithm-research-findings.md` for the full research writeup.
 
 ## Notes
 

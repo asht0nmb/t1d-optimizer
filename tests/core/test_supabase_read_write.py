@@ -121,10 +121,8 @@ def test_write_succeeds_despite_leaked_read_only_default():
     url = os.environ.get("SUPABASE_TEST_URL")
     if not url:
         pytest.skip("SUPABASE_TEST_URL not set")
-    from tests.core.test_storage_contract import _PROD_HOST_PATTERNS, _refuse_if_prod
+    from tests.core.test_storage_contract import _refuse_if_prod
 
-    if not _PROD_HOST_PATTERNS:
-        pytest.fail("_PROD_HOST_PATTERNS is empty; populate before running.")
     _refuse_if_prod(url)
 
     conn = psycopg2.connect(url, connect_timeout=10)

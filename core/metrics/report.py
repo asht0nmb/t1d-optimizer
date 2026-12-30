@@ -1,7 +1,7 @@
 """``CgmReport`` — the single source of truth for a window's CGM analytics.
 
-``compute_cgm_report`` windows the input via :mod:`core.metrics.windows`, drops
-NaNs, computes the full panel (bands, central tendency, GMI/eA1c, LBGI/HBGI,
+``compute_cgm_report`` windows the input via :mod:`core.metrics.windows`, cleans
+it (docs/decisions/0200), computes the full panel (bands, central tendency, GMI/eA1c, LBGI/HBGI,
 GRI), and applies the consensus data-sufficiency gate: ``gmi`` and ``gri`` are
 ``None`` unless the window meets ``>=14`` covered days and ``>=70%`` active CGM
 time (and there are at least 2 readings). ``None`` means *undefined*; ``0.0``
@@ -23,6 +23,8 @@ import numpy as np
 import pandas as pd
 
 from core.metrics import cgm_metrics, risk_indices, variability, windows
+from core.metrics.preprocess import clean_cgm, segments, to_grid, true_bounds
+from core.metrics.settings import MetricSettings
 
 _MIN_DAYS = 14
 _MIN_ACTIVE = 70.0
@@ -102,14 +104,19 @@ def compute_cgm_report(
     to ``None`` when the window is insufficient or has fewer than 2 readings.
     """
     since, until = windows.window_bounds(window.end_date, window.days, tz=window.tz)
-    n_readings, expected, active_pct = windows.active_time(
-        cgm, since, until, expected_interval_min=5
-    )
-
-    # Slice to window and pull valid BG values.
     low, high = _bg_targets(config)
-    in_window = _slice_window(cgm, since, until)
-    bg = _bg_values(in_window)
+    settings = MetricSettings.from_config(config)
+
+    # Clean first (docs/decisions/0200) so every number shares one set of readings.
+    clean, _ = clean_cgm(_slice_window(cgm, since, until), settings)
+    in_window = clean.rename(columns={"wall": "timestamp", "bg": "bg_mgdl"})
+    _, expected, active_pct = windows.active_time(
+        in_window, since, until, expected_interval_min=5
+    )
+    _, grid = to_grid(
+        clean, *true_bounds(clean, pd.Timestamp(since), pd.Timestamp(until)), settings
+    )
+    bg = clean["bg"].to_numpy(dtype=float)
     days_covered = _distinct_local_days(in_window, window.tz)
 
     sufficient = windows.meets_sufficiency(
@@ -150,9 +157,11 @@ def compute_cgm_report(
     # Variability — each defined independently of the sufficiency gate; None
     # when its own preconditions aren't met (e.g. MODD needs >=2 days).
     j_v = variability.j_index(mean, sd)
-    modd_v = variability.modd(in_window, tz=window.tz)
-    conga_v = variability.conga(in_window, n_hours=1.0, tz=window.tz)
-    mage_v = variability.mage(bg, sd=sd) if n_valid >= 3 else None
+    day_diff = variability.lagged_differences(grid, 24)
+    hour_diff = variability.lagged_differences(grid, 1)
+    modd_v = float(np.abs(day_diff).mean()) if day_diff.size else None
+    conga_v = float(hour_diff.std(ddof=1)) if hour_diff.size >= 2 else None
+    mage_v = variability.mage_segments(segments(grid), sd)
 
     return CgmReport(
         end_date=window.end_date,
@@ -201,13 +210,6 @@ def _slice_window(
     until_utc = pd.Timestamp(until).tz_convert("UTC")
     mask = (ts >= since_utc) & (ts < until_utc)
     return cgm.loc[mask]
-
-
-def _bg_values(cgm: pd.DataFrame) -> np.ndarray:
-    if cgm is None or cgm.empty or "bg_mgdl" not in cgm.columns:
-        return np.array([], dtype=float)
-    arr = cgm["bg_mgdl"].to_numpy(dtype=float)
-    return arr[~np.isnan(arr)]
 
 
 def _distinct_local_days(cgm: pd.DataFrame, tz: str) -> int:

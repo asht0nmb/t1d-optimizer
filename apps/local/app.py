@@ -10,6 +10,7 @@ Or:
 
 from __future__ import annotations
 
+import os
 from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -47,7 +48,8 @@ from core.storage.parquet import PARQUET_FILES, ParquetStorage
 from ingestion.view_data import VIEW_MODES, ViewMode
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-PROCESSED_ROOT = _REPO_ROOT / "data" / "processed"
+# main.py dashboard sets T1D_DATA_DIR to the folder it chose.
+PROCESSED_ROOT = Path(os.environ.get("T1D_DATA_DIR") or _REPO_ROOT / "data" / "processed")
 CONFIG_PATH = _REPO_ROOT / "config" / "user_config.yaml"
 
 _PLOTLY_CONFIG = {
@@ -404,13 +406,14 @@ def _page_insulin(selected_day: date, view: ViewMode) -> None:
     fig = build_plotly_insulin_figure(
         frames.get("bolus", pd.DataFrame()),
         frames.get("basal", pd.DataFrame()),
+        frames.get("suspension"),
         end_date=selected_day,
         days=int(days),
     )
     st.plotly_chart(fig, width="stretch", config=_PLOTLY_CONFIG, key="insulin_chart")
     st.caption(
         "Daily totals: bolus = sum of delivered boluses; basal = commanded "
-        "rate integrated over 5-minute intervals. Matches the web insulin panel."
+        "rate held until the next record, with suspended time counted as zero."
     )
 
 

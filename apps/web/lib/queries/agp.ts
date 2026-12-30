@@ -3,6 +3,7 @@ import { loadBgTargets } from "@/lib/config";
 import type { AgpResponse } from "@/lib/types/api";
 import { shapeAgpHours, type RawAgpRow } from "@/lib/agp";
 import { resolveAnchorDay, windowStart } from "@/lib/queries/window-anchor";
+import { cleanCgmSql } from "@/lib/cgm-clean";
 import { dayRangeUtc } from "@/lib/dates";
 
 export async function fetchAgpProfile(
@@ -18,14 +19,15 @@ export async function fetchAgpProfile(
   let pumpClause = "";
   if (pumpSerial) {
     params.push(pumpSerial);
-    pumpClause = `AND pump_serial = $${params.length}`;
+    pumpClause = `AND c.pump_serial = $${params.length}`;
   }
 
   // Must match core/metrics/agp.py (5/25/50/75/95 by local hour).
   // One row per local hour 0-23; hours with no readings carry NULL
   // percentiles and n = 0.
   const sql = `
-    WITH hours AS (
+    WITH ${cleanCgmSql(`c.timestamp >= $2::timestamptz AND c.timestamp < $3::timestamptz ${pumpClause}`)},
+    hours AS (
       SELECT generate_series(0, 23) AS hour
     ),
     agg AS (
@@ -37,10 +39,7 @@ export async function fetchAgpProfile(
         PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY bg_mgdl)::float AS p75,
         PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY bg_mgdl)::float AS p95,
         COUNT(*)::int AS n
-      FROM cgm
-      WHERE timestamp >= $2::timestamptz
-        AND timestamp < $3::timestamptz
-        ${pumpClause}
+      FROM clean_cgm
       GROUP BY 1
     )
     SELECT

@@ -17,15 +17,13 @@ from tconnectsync.eventparser.events import (
     LidCgmAlertAckDex,
 )
 
+from core.field_labels import FIELDS
 from ingestion.builders import build_alarm_df, build_all
 
 PST = timezone(timedelta(hours=-8))
 SERIAL = "TEST123"
 
-ALARM_COLUMNS = [
-    "timestamp", "category", "action", "alarm_id", "alarm_name",
-    "param1", "param2", "seqnum", "pump_serial",
-]
+ALARM_COLUMNS = [f.name for f in FIELDS["alarms"]]
 
 
 # ---------------------------------------------------------------------------
@@ -135,7 +133,7 @@ def _cgm_alert_ack(dt, dalert_id_raw=2, dalert_id=None, seq=302):
 class TestBuildAlarmDf:
     def test_alarm_activated_basic(self):
         dt = datetime(2026, 3, 20, 10, 0, tzinfo=PST)
-        events = [_alarm_activated(dt, alarm_id_raw=10, alarm_name="OcclusionAlarm",
+        events = [_alarm_activated(dt, alarm_id_raw=2, alarm_name="OcclusionAlarm",
                                    param1=1.0, param2=2.0, seq=100)]
         df = build_alarm_df(events, SERIAL)
         assert len(df) == 1
@@ -143,8 +141,9 @@ class TestBuildAlarmDf:
         row = df.iloc[0]
         assert row["category"] == "alarm"
         assert row["action"] == "activated"
-        assert row["alarm_id"] == 10
-        assert row["alarm_name"] == "OcclusionAlarm"
+        assert row["alarm_id"] == 2
+        assert row["alarm_name"] == "occlusion_alarm"
+        assert row["vendor_name"] == "OcclusionAlarm"
         assert row["param1"] == 1.0
         assert row["param2"] == 2.0
         assert row["seqnum"] == 100
@@ -152,7 +151,7 @@ class TestBuildAlarmDf:
 
     def test_alarm_cleared_no_params(self):
         dt = datetime(2026, 3, 20, 10, 5, tzinfo=PST)
-        events = [_alarm_cleared(dt, alarm_id_raw=10, alarm_name="OcclusionAlarm", seq=101)]
+        events = [_alarm_cleared(dt, alarm_id_raw=2, alarm_name="OcclusionAlarm", seq=101)]
         df = build_alarm_df(events, SERIAL)
         assert len(df) == 1
         row = df.iloc[0]
@@ -165,13 +164,13 @@ class TestBuildAlarmDf:
         dt = datetime(2026, 3, 20, 11, 0, tzinfo=PST)
         events = [_alert_activated(dt, alert_id_raw=50, alert_name="DefaultAlert50", seq=200)]
         df = build_alarm_df(events, SERIAL)
-        assert df.iloc[0]["alarm_name"] == "high_bg_alert"
+        assert df.iloc[0]["alarm_name"] == "control_iq_high_alert"
 
     def test_alert_name_override_51(self):
         dt = datetime(2026, 3, 20, 11, 0, tzinfo=PST)
         events = [_alert_activated(dt, alert_id_raw=51, alert_name="DefaultAlert51", seq=201)]
         df = build_alarm_df(events, SERIAL)
-        assert df.iloc[0]["alarm_name"] == "low_bg_alert"
+        assert df.iloc[0]["alarm_name"] == "control_iq_low_alert"
 
     def test_alert_cleared_no_params(self):
         dt = datetime(2026, 3, 20, 11, 5, tzinfo=PST)
@@ -181,7 +180,7 @@ class TestBuildAlarmDf:
         row = df.iloc[0]
         assert row["category"] == "alert"
         assert row["action"] == "cleared"
-        assert row["alarm_name"] == "high_bg_alert"
+        assert row["alarm_name"] == "control_iq_high_alert"
         assert math.isnan(row["param1"])
 
     def test_cgm_alert_dalertid_mapping_all(self):
