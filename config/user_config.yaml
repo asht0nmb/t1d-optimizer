@@ -70,7 +70,8 @@ site_change_detection:
   # presumed to be a firmware-forced cartridge/tubing refill, not a real site
   # rotation. See docs/operating_docs/DATA_NOTES.md §2.
   forced_window_minutes: 120
-  # Minimum cartridge insulin_volume (units in the cartridge at fill time) that
+  # Minimum cartridge insulin_volume (the pump's first estimate of the fill:
+  # 40, 60, 120, 180 or 240, where 240 means 240 or more) that
   # overrides the forced-window heuristic: a fill this large inside the window
   # is treated as a genuine site change even after a pump-death restart.
   # Placeholder; dial in as more cartridge fills are observed.

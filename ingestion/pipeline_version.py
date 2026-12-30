@@ -35,7 +35,7 @@ PIPELINE_VERSION_CHANGELOG: dict[int, str] = {
         "sensor sessions are derived from full history. Wall times are labelled "
         "from config, not from TIMEZONE_NAME. Rows stored earlier are corrected "
         "when a later fetch brings a clock change or the second part of an "
-        "extended bolus. v4 files need a full re-fetch."
+        "extended bolus. A backfilled reading has no trend. v4 files need a full re-fetch."
     ),
     4: (
         "Migrated from tconnectsync v2 (reportsfacade byte-level decode) to "

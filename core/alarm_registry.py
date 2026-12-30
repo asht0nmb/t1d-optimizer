@@ -33,7 +33,8 @@ __all__ = [
 CATEGORIES = ("alarm", "alert", "cgm_alert", "malfunction")
 
 # The pump raises this with every alarm that stops delivery. Its param1 is the
-# id of the alarm that caused the stop.
+# id of the alarm it came with. That is the cause of the stop, except 18, which is
+# only the reminder that delivery is still off.
 DELIVERY_STOPPED_ID = 23
 
 
@@ -56,20 +57,20 @@ _ALARM_NOTES: dict[int, tuple] = {
     2: ("occlusion_alarm", "verified", "Insulin flow blocked; delivery stops.", _FAULT, "0 or 1, meaning unknown"),
     3: ("pump_reset_alarm", "verified", "The pump restarted.", "", ""),
     7: ("auto_off_alarm", "verified", "No interaction for the auto-off time; delivery stops.", "", ""),
-    8: ("empty_cartridge_alarm", "verified", "No usable insulin left; delivery stops.", _FAULT, "units left in the cartridge"),
+    8: ("empty_cartridge_alarm", "verified", "Under 1 unit left; delivery stops.", _FAULT, "insulin left in the cartridge, tenths of a unit"),
     12: ("battery_shutdown_alarm", "verified", "The battery ran out; the pump shut down.", _FAULT, ""),
     18: ("resume_pump_alarm", "verified", "Reminder that delivery is still suspended, raised when the suspend timer (15 minutes by default) runs out.", "not decoded", ""),
     21: ("altitude_alarm", "vendor", "", "", ""),
     22: ("stuck_button_alarm", "vendor", "", "", ""),
-    23: ("delivery_stopped_alarm", "verified", "Raised in the same second as any alarm that stops delivery. Not a cause in itself.", "id of the alarm that caused the stop", ""),
+    23: ("delivery_stopped_alarm", "verified", "Raised in the same second as another alarm that means delivery is stopped. Not a cause in itself.", "id of the alarm it came with: the cause of the stop, or 18 when that alarm is the reminder that delivery is still off", ""),
     25: ("cartridge_removed_alarm", "vendor", "", "", ""),
     26: ("occlusion_alarm_26", "verified", "A second kind of occlusion. The pump treats it as delivery-stopping, like alarm 2; what separates the two is not documented.", _FAULT, "0 or 1, meaning unknown"),
 }
 _ALERT_NOTES: dict[int, tuple] = {
-    0: ("low_insulin_alert_0", "verified", "Insulin fell to the first low-insulin level.", _FAULT, "units left in the cartridge"),
+    0: ("low_insulin_alert_0", "verified", "Insulin fell to the first low-insulin level: just under 20 units in every stored case.", _FAULT, "insulin left in the cartridge, tenths of a unit"),
     2: ("low_power_alert_2", "verified", "Battery low, first level.", _FAULT, ""),
     3: ("low_power_alert_3", "verified", "Battery low, second level.", _FAULT, ""),
-    17: ("low_insulin_alert_17", "verified", "Insulin fell to the second low-insulin level.", _FAULT, "units left in the cartridge"),
+    17: ("low_insulin_alert_17", "verified", "Insulin fell to the second low-insulin level: just under 5 units in every stored case.", _FAULT, "insulin left in the cartridge, tenths of a unit"),
     48: ("cgm_unavailable_alert", "vendor", "The pump had no usable sensor data.", "", ""),
     50: ("control_iq_high_alert", "verified", "Control-IQ expects glucose to stay high. Almost every one is raised with glucose just above 200.", "", _FAULT),
     51: ("control_iq_low_alert", "verified", "Control-IQ predicts a low. Most are raised before glucose reaches 70.", "", _FAULT),
@@ -81,12 +82,12 @@ _CGM_NOTES: dict[int, tuple] = {
     6: ("cgm_rise_rate", "verified", "Glucose rising faster than the user's limit.", "rate, tenths of mg/dL per minute", "threshold, mg/dL per minute"),
     8: ("cgm_fall_rate", "verified", "Glucose falling faster than the user's limit.", "rate, tenths of mg/dL per minute, a negative number stored as unsigned 32-bit", "threshold, mg/dL per minute"),
     11: ("cgm_sensor_failed", "verified", "The sensor session ended in a fault.", "algorithm state: 35 algorithm failure, 37 transmitter failure", _FAULT),
-    12: ("cgm_sensor_expires_24h", "verified", "Sensor session ends in 24 hours.", "seconds left", _FAULT),
-    13: ("cgm_sensor_expired", "verified", "The sensor session ended on time.", "seconds left, always 0", _FAULT),
+    12: ("cgm_sensor_expires_24h", "verified", "The sensor's rated 10 days end in 24 hours. A G7 reads on through a 12-hour grace period.", "seconds left of the rated 10 days", _FAULT),
+    13: ("cgm_sensor_expired", "verified", "The sensor session ended on time, grace period included.", "seconds left, always 0", _FAULT),
     14: ("cgm_out_of_range", "verified", "No signal from the sensor for 20 minutes.", "minutes without signal", _FAULT),
-    22: ("cgm_sensor_expires_2h", "verified", "Sensor session ends in 2 hours.", "seconds left", _FAULT),
-    31: ("cgm_grace_period_started", "inferred", "The 12-hour grace period after a G7 session has begun.", "seconds left", _FAULT),
-    32: ("cgm_grace_period_ending", "inferred", "The G7 grace period ends in 2 hours, then again at 30 minutes.", "seconds left", _FAULT),
+    22: ("cgm_sensor_expires_2h", "verified", "The sensor's rated 10 days end in 2 hours. A G7 reads on through a 12-hour grace period.", "seconds left", _FAULT),
+    31: ("cgm_grace_period_started", "verified", "The 12-hour grace period after a G7 session has begun.", "seconds left", _FAULT),
+    32: ("cgm_grace_period_ending", "verified", "The G7 grace period ends in 2 hours, then again at 30 minutes.", "seconds left", _FAULT),
     40: ("cgm_pump_bluetooth_error", "vendor", "", "", ""),
     48: ("cgm_unavailable", "vendor", "", "", ""),
 }
@@ -224,7 +225,7 @@ def decode_params(
     elif key == ("cgm_alert", 14) and ok(param1):
         out["minutes_without_signal"] = float(param1)
     elif key in {("alert", 0), ("alert", 17), ("alarm", 8)} and ok(param2):
-        out["cartridge_units"] = float(param2)
+        out["cartridge_units"] = float(param2) / 10.0
     elif key == ("alarm", DELIVERY_STOPPED_ID) and ok(param1):
         out["cause_id"] = float(param1)
         out["cause_name"] = canonical_name("alarm", int(param1))
