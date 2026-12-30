@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.alarm_registry import ALARMS, CATEGORIES  # noqa: E402
 from core.event_codes import EVENT_CODES  # noqa: E402
-from core.field_labels import FIELDS  # noqa: E402
+from core.field_labels import DETAIL_FIELDS, FIELDS, Field  # noqa: E402
 from core.schema import DERIVED_TABLES, TABLES  # noqa: E402
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "operating_docs"
@@ -74,6 +74,10 @@ def pump_codes() -> str:
     return "\n".join(out)
 
 
+def _row(f: Field) -> list[object]:
+    return [f"`{f.name}`", f.kind, f.label, f.unit, f.status, f.checked, "" if f.in_v4 else "yes", f.note]
+
+
 def data_catalog() -> str:
     out = [
         "# Data catalog, pipeline v5",
@@ -84,6 +88,9 @@ def data_catalog() -> str:
         "`status` says how far the label can be trusted: `verified` was checked against stored "
         "data or the raw pump log, `under_review` rests on the vendor's field name or on a rule "
         "waiting for approval, and `known_wrong` does not mean what its name says. "
+        "In the check column, LOG is one full day of raw pump log, HISTORY is several years of "
+        "stored rows, and VENDOR is tconnectsync's field list, which names a field but does not "
+        "prove what it holds. "
         "\"New\" columns were dropped by v4 and stay empty until the data is fetched again.",
         "",
     ]
@@ -91,9 +98,15 @@ def data_catalog() -> str:
         derived = " Rebuilt from the pump's full history after each fetch." if name in DERIVED_TABLES else ""
         out += [f"## `{name}`", "", f"One row per {', '.join(f'`{k}`' for k in spec.primary_key)}.{derived}", ""]
         out += _table(
-            ["column", "type", "meaning", "unit", "status", "new", "notes"],
-            [[f"`{f.name}`", f.kind, f.label, f.unit, f.status, "" if f.in_v4 else "yes", f.note]
-             for f in FIELDS[name]],
+            ["column", "type", "meaning", "unit", "status", "how it was checked", "new", "notes"],
+            [_row(f) for f in FIELDS[name]],
+        )
+    out += ["## Inside `events.details`", "", "One JSON object per row. The keys depend on `event_type`.", ""]
+    for kind, fields in DETAIL_FIELDS.items():
+        out += [f"### `{kind}`", ""]
+        out += _table(
+            ["key", "type", "meaning", "unit", "status", "how it was checked", "new", "notes"],
+            [_row(f) for f in fields],
         )
     return "\n".join(out)
 

@@ -17,7 +17,7 @@ An id is only unique inside its category: id 2 is an occlusion as an alarm, low 
 | 5 | `cartridge_alarm_5` | CartridgeAlarm3 | vendor |  |  |  |
 | 6 | `cartridge_alarm_6` | CartridgeAlarm4 | vendor |  |  |  |
 | 7 | `auto_off_alarm` | AutoOffAlarm | verified | No interaction for the auto-off time; delivery stops. |  |  |
-| 8 | `empty_cartridge_alarm` | EmptyCartridgeAlarm | verified | No usable insulin left; delivery stops. | constant code for where in the firmware it was raised | units left in the cartridge |
+| 8 | `empty_cartridge_alarm` | EmptyCartridgeAlarm | verified | Under 1 unit left; delivery stops. | constant code for where in the firmware it was raised | insulin left in the cartridge, tenths of a unit |
 | 9 | `cartridge_alarm_9` | CartridgeAlarm5 | vendor |  |  |  |
 | 10 | `temperature_alarm_10` | TemperatureAlarm | vendor |  |  |  |
 | 11 | `temperature_alarm_11` | TemperatureAlarm2 | vendor |  |  |  |
@@ -29,7 +29,7 @@ An id is only unique inside its category: id 2 is an occlusion as an alarm, low 
 | 20 | `cartridge_alarm_20` | CartridgeAlarm7 | vendor |  |  |  |
 | 21 | `altitude_alarm` | AltitudeAlarm | vendor |  |  |  |
 | 22 | `stuck_button_alarm` | StuckButtonAlarm | vendor |  |  |  |
-| 23 | `delivery_stopped_alarm` | ResumePumpAlarm2 | verified | Raised in the same second as any alarm that stops delivery. Not a cause in itself. | id of the alarm that caused the stop |  |
+| 23 | `delivery_stopped_alarm` | ResumePumpAlarm2 | verified | Raised in the same second as another alarm that means delivery is stopped. Not a cause in itself. | id of the alarm it came with: the cause of the stop, or 18 when that alarm is the reminder that delivery is still off |  |
 | 24 | `atmospheric_pressure_out_of_range_alarm` | AtmosphericPressureOutOfRangeAlarm | vendor |  |  |  |
 | 25 | `cartridge_removed_alarm` | CartridgeRemovedAlarm | vendor |  |  |  |
 | 26 | `occlusion_alarm_26` | OcclusionAlarm2 | verified | A second kind of occlusion. The pump treats it as delivery-stopping, like alarm 2; what separates the two is not documented. | constant code for where in the firmware it was raised | 0 or 1, meaning unknown |
@@ -41,7 +41,7 @@ An id is only unique inside its category: id 2 is an occlusion as an alarm, low 
 
 | id | name | vendor name | status | meaning | param1 | param2 |
 | --- | --- | --- | --- | --- | --- | --- |
-|  | `low_insulin_alert_0` | LowInsulinAlert | verified | Insulin fell to the first low-insulin level. | constant code for where in the firmware it was raised | units left in the cartridge |
+|  | `low_insulin_alert_0` | LowInsulinAlert | verified | Insulin fell to the first low-insulin level: just under 20 units in every stored case. | constant code for where in the firmware it was raised | insulin left in the cartridge, tenths of a unit |
 | 1 | `usb_connection_alert` | UsbConnectionAlert | vendor |  |  |  |
 | 2 | `low_power_alert_2` | LowPowerAlert | verified | Battery low, first level. | constant code for where in the firmware it was raised |  |
 | 3 | `low_power_alert_3` | LowPowerAlert2 | verified | Battery low, second level. | constant code for where in the firmware it was raised |  |
@@ -58,7 +58,7 @@ An id is only unique inside its category: id 2 is an occlusion as an alarm, low 
 | 14 | `incomplete_fill_tubing_alert` | IncompleteFillTubingAlert | vendor |  |  |  |
 | 15 | `incomplete_fill_cannula_alert` | IncompleteFillCannulaAlert | vendor |  |  |  |
 | 16 | `incomplete_setting_alert` | IncompleteSettingAlert | vendor |  |  |  |
-| 17 | `low_insulin_alert_17` | LowInsulinAlert2 | verified | Insulin fell to the second low-insulin level. | constant code for where in the firmware it was raised | units left in the cartridge |
+| 17 | `low_insulin_alert_17` | LowInsulinAlert2 | verified | Insulin fell to the second low-insulin level: just under 5 units in every stored case. | constant code for where in the firmware it was raised | insulin left in the cartridge, tenths of a unit |
 | 18 | `max_basal_alert` | MaxBasalAlert | vendor |  |  |  |
 | 19 | `low_transmitter_alert` | LowTransmitterAlert | vendor |  |  |  |
 | 20 | `transmitter_alert` | TransmitterAlert | vendor |  |  |  |
@@ -95,16 +95,16 @@ An id is only unique inside its category: id 2 is an occlusion as an alarm, low 
 | 6 | `cgm_rise_rate` |  | verified | Glucose rising faster than the user's limit. | rate, tenths of mg/dL per minute | threshold, mg/dL per minute |
 | 8 | `cgm_fall_rate` | CgmRapidFall | verified | Glucose falling faster than the user's limit. | rate, tenths of mg/dL per minute, a negative number stored as unsigned 32-bit | threshold, mg/dL per minute |
 | 11 | `cgm_sensor_failed` | CgmSensorFail | verified | The sensor session ended in a fault. | algorithm state: 35 algorithm failure, 37 transmitter failure | constant code for where in the firmware it was raised |
-| 12 | `cgm_sensor_expires_24h` | CgmSensorExpiringSoon | verified | Sensor session ends in 24 hours. | seconds left | constant code for where in the firmware it was raised |
-| 13 | `cgm_sensor_expired` | CgmSensorExpired | verified | The sensor session ended on time. | seconds left, always 0 | constant code for where in the firmware it was raised |
+| 12 | `cgm_sensor_expires_24h` | CgmSensorExpiringSoon | verified | The sensor's rated 10 days end in 24 hours. A G7 reads on through a 12-hour grace period. | seconds left of the rated 10 days | constant code for where in the firmware it was raised |
+| 13 | `cgm_sensor_expired` | CgmSensorExpired | verified | The sensor session ended on time, grace period included. | seconds left, always 0 | constant code for where in the firmware it was raised |
 | 14 | `cgm_out_of_range` | CgmOutOfRange | verified | No signal from the sensor for 20 minutes. | minutes without signal | constant code for where in the firmware it was raised |
 | 20 | `cgm_transmitter_error` | CgmTransmitterError | vendor |  |  |  |
-| 22 | `cgm_sensor_expires_2h` | CgmSensorExpiring2 | verified | Sensor session ends in 2 hours. | seconds left | constant code for where in the firmware it was raised |
+| 22 | `cgm_sensor_expires_2h` | CgmSensorExpiring2 | verified | The sensor's rated 10 days end in 2 hours. A G7 reads on through a 12-hour grace period. | seconds left | constant code for where in the firmware it was raised |
 | 25 | `cgm_replace_sensor` | CgmReplaceSensor | vendor |  |  |  |
 | 26 | `cgm_temperature` | CgmTemperature | vendor |  |  |  |
 | 27 | `cgm_failed_connection` | CgmFailedConnection | vendor |  |  |  |
-| 31 | `cgm_grace_period_started` |  | inferred | The 12-hour grace period after a G7 session has begun. | seconds left | constant code for where in the firmware it was raised |
-| 32 | `cgm_grace_period_ending` |  | inferred | The G7 grace period ends in 2 hours, then again at 30 minutes. | seconds left | constant code for where in the firmware it was raised |
+| 31 | `cgm_grace_period_started` |  | verified | The 12-hour grace period after a G7 session has begun. | seconds left | constant code for where in the firmware it was raised |
+| 32 | `cgm_grace_period_ending` |  | verified | The G7 grace period ends in 2 hours, then again at 30 minutes. | seconds left | constant code for where in the firmware it was raised |
 | 39 | `cgm_transmitter_expired` | CgmTransmitterExpired | vendor |  |  |  |
 | 40 | `cgm_pump_bluetooth_error` | PumpBluetoothError | vendor |  |  |  |
 | 45 | `cgm_transmitter_expiring_soon` | CgmTransmitterExpiringSoon | vendor |  |  |  |

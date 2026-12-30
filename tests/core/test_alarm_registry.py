@@ -41,3 +41,9 @@ def test_fall_rate_is_read_as_a_signed_number():
 def test_delivery_stopped_names_its_cause():
     decoded = decode_params("alarm", DELIVERY_STOPPED_ID, 2.0, 0.0)
     assert "occlusion_alarm" in decoded.values()
+
+
+def test_low_insulin_alerts_count_tenths_of_a_unit():
+    assert decode_params("alert", 0, 1.0, 199.0)["cartridge_units"] == 19.9
+    assert decode_params("alert", 17, 1.0, 49.0)["cartridge_units"] == 4.9
+    assert decode_params("alarm", 8, 1.0, 9.0)["cartridge_units"] == 0.9
