@@ -26,7 +26,7 @@ _SETTING_COLUMNS = {
 class Frames:
     """One period's data.
 
-    ``raw`` holds stored tables, with a day before the period and a few hours
+    ``raw`` holds stored tables, with a day before the period and two days
     after it, which the metric suite uses at the edges. ``glucose`` is a Series
     of cleaned mg/dL inside the period, on a five-minute grid in local time,
     holding only slots that have a reading.
@@ -46,7 +46,9 @@ def load(
 ) -> Frames:
     """Read the period from a ``Storage`` or a dict of frames."""
     since, until = window_bounds(end_date, days, tz=tz)
-    early, late = since - dt.timedelta(days=1), until + dt.timedelta(hours=4)
+    # A pump counts as not worn after 24 hours without insulin (decision 0205), so a stop
+    # on the last day needs the time after it to be judged.
+    early, late = since - dt.timedelta(days=1), until + dt.timedelta(days=2)
     raw = {n: _read(source, n, early, late) for n in _NAMES}
     settings = raw.pop("pump_settings")
     if _SETTING_COLUMNS <= set(settings.columns):
