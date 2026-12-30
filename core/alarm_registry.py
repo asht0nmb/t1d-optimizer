@@ -67,10 +67,10 @@ _ALARM_NOTES: dict[int, tuple] = {
     26: ("occlusion_alarm_26", "verified", "A second kind of occlusion. The pump treats it as delivery-stopping, like alarm 2; what separates the two is not documented.", _FAULT, "0 or 1, meaning unknown"),
 }
 _ALERT_NOTES: dict[int, tuple] = {
-    0: ("low_insulin_alert_0", "verified", "Insulin fell to the first low-insulin level: just under 20 units in every stored case.", _FAULT, "insulin left in the cartridge, tenths of a unit"),
+    0: ("low_insulin_alert_0", "verified", "Insulin fell to the first low-insulin level, 20 units by default.", _FAULT, "insulin left in the cartridge, tenths of a unit"),
     2: ("low_power_alert_2", "verified", "Battery low, first level.", _FAULT, ""),
     3: ("low_power_alert_3", "verified", "Battery low, second level.", _FAULT, ""),
-    17: ("low_insulin_alert_17", "verified", "Insulin fell to the second low-insulin level: just under 5 units in every stored case.", _FAULT, "insulin left in the cartridge, tenths of a unit"),
+    17: ("low_insulin_alert_17", "verified", "Insulin fell to the second low-insulin level, 5 units.", _FAULT, "insulin left in the cartridge, tenths of a unit"),
     48: ("cgm_unavailable_alert", "vendor", "The pump had no usable sensor data.", "", ""),
     50: ("control_iq_high_alert", "verified", "Control-IQ expects glucose to stay high. Almost every one is raised with glucose just above 200.", "", _FAULT),
     51: ("control_iq_low_alert", "verified", "Control-IQ predicts a low. Most are raised before glucose reaches 70.", "", _FAULT),

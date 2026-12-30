@@ -51,6 +51,8 @@ class PatternConfig:
     override_isolation_minutes: int = 180
     override_max_missing_steps: int = 6
     override_implied_carbs_g: float = 15.0
+    override_rise_minutes: int = 90
+    override_rise_mgdl: float = 20.0
     correction_min_bg_mgdl: float = 180.0
     meal_min_carbs_g: float = 15.0
 

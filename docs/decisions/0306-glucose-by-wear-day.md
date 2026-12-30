@@ -17,6 +17,12 @@ Infusion-set wear is a known cause of rising glucose, and the owner's notes trea
 - Events: `site_change` with subtype `cannula` (primary) or `tubing` (check). Forced refills after a battery shutdown are not yet excluded; the integration branch's `forced_by_alarm` should be applied once available.
 - Suspect steps are excluded. A block with no readings is skipped, so a day's value is the mean of the blocks it has.
 
+## Proposed checks (2026-12-29, not yet in code)
+
+- Chance: compare with a null that keeps the real spacing of changes and shifts the whole sequence to random points in history. A null built from random change times gives sets of random length and shows a false day-2 rise, so it is not a valid test.
+- Marker: cannula events are logged much less often than tubing events, so run the analysis on both and report both until the owner says which marks a new site.
+- Compensation: report total insulin by wear day beside glucose, so a loop that gives more insulin as a set ages cannot hide a wear effect.
+
 ## Known-answer tests
 
 | Input | Expected | Test |
