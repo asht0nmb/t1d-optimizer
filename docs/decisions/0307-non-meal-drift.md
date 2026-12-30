@@ -12,6 +12,11 @@ Workstream: H (AI layer, offline research)
 
 The idea is oref's autosens. The clamping and the conversion into a sensitivity ratio are left out, because they exist to change dosing and this system never doses. The persistence check says whether a day's number carries any signal before anything is built on it.
 
+## Proposed checks (2026-12-29, not yet in code)
+
+- Report the correlation of each day's drift with that day's total insulin. If the modelled insulin effect is too large, drift rises with insulin given, and then it measures dosing as much as sensitivity. On stored data it does, so a per-unit-of-insulin variant should be reported alongside it.
+- As a check on validity, report drift by day of set wear, a known cause of change.
+
 ## Known-answer tests
 
 | Input | Expected | Test |

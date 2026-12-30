@@ -41,7 +41,7 @@ An id is only unique inside its category: id 2 is an occlusion as an alarm, low 
 
 | id | name | vendor name | status | meaning | param1 | param2 |
 | --- | --- | --- | --- | --- | --- | --- |
-|  | `low_insulin_alert_0` | LowInsulinAlert | verified | Insulin fell to the first low-insulin level: just under 20 units in every stored case. | constant code for where in the firmware it was raised | insulin left in the cartridge, tenths of a unit |
+|  | `low_insulin_alert_0` | LowInsulinAlert | verified | Insulin fell to the first low-insulin level, 20 units by default. | constant code for where in the firmware it was raised | insulin left in the cartridge, tenths of a unit |
 | 1 | `usb_connection_alert` | UsbConnectionAlert | vendor |  |  |  |
 | 2 | `low_power_alert_2` | LowPowerAlert | verified | Battery low, first level. | constant code for where in the firmware it was raised |  |
 | 3 | `low_power_alert_3` | LowPowerAlert2 | verified | Battery low, second level. | constant code for where in the firmware it was raised |  |
@@ -58,7 +58,7 @@ An id is only unique inside its category: id 2 is an occlusion as an alarm, low 
 | 14 | `incomplete_fill_tubing_alert` | IncompleteFillTubingAlert | vendor |  |  |  |
 | 15 | `incomplete_fill_cannula_alert` | IncompleteFillCannulaAlert | vendor |  |  |  |
 | 16 | `incomplete_setting_alert` | IncompleteSettingAlert | vendor |  |  |  |
-| 17 | `low_insulin_alert_17` | LowInsulinAlert2 | verified | Insulin fell to the second low-insulin level: just under 5 units in every stored case. | constant code for where in the firmware it was raised | insulin left in the cartridge, tenths of a unit |
+| 17 | `low_insulin_alert_17` | LowInsulinAlert2 | verified | Insulin fell to the second low-insulin level, 5 units. | constant code for where in the firmware it was raised | insulin left in the cartridge, tenths of a unit |
 | 18 | `max_basal_alert` | MaxBasalAlert | vendor |  |  |  |
 | 19 | `low_transmitter_alert` | LowTransmitterAlert | vendor |  |  |  |
 | 20 | `transmitter_alert` | TransmitterAlert | vendor |  |  |  |

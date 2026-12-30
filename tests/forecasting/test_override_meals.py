@@ -100,3 +100,29 @@ def test_hidden_meal_share_solves_the_two_group_mixture():
     assert hidden_meal_share(0.05, 0.7, 0.1) == 0.0
     assert hidden_meal_share(0.9, 0.7, 0.1) == 1.0
     assert math.isnan(hidden_meal_share(0.3, 0.2, 0.2))
+
+
+def test_a_flagged_bolus_with_a_rise_is_food_like():
+    # Excess of 2 mg/dL per step gives 14.4 g; 3 per step gives 21.6 g, flagged.
+    # Glucose climbs 25 mg/dL in the first hour: food-like.
+    g = grid()
+    k = g.index.get_loc(T0)
+    g.iloc[k + 1 : k + 37, g.columns.get_loc("deviation")] = 3.0
+    g.iloc[k + 6, g.columns.get_loc("bg")] = 225.0
+    row = implied_carbs(g, request(), PC).iloc[0]
+    assert row["implied_carbs_g"] == pytest.approx(21.6)
+    assert row["rise_mgdl"] == pytest.approx(25.0)
+    assert row["food_like"]
+
+
+def test_a_flagged_bolus_that_only_falls_less_is_not_food_like():
+    # Same excess, but glucose never climbs above its start: insulin acting less
+    # explains it as well as food does.
+    g = grid()
+    k = g.index.get_loc(T0)
+    g.iloc[k + 1 : k + 37, g.columns.get_loc("deviation")] = 3.0
+    g.iloc[k + 1 : k + 37, g.columns.get_loc("bg")] = 180.0
+    row = implied_carbs(g, request(), PC).iloc[0]
+    assert row["implied_carbs_g"] == pytest.approx(21.6)
+    assert row["rise_mgdl"] == pytest.approx(-20.0)
+    assert not row["food_like"]

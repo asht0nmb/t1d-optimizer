@@ -12,13 +12,13 @@ In order of how much waits on them.
   - 0003: time without insulin means suspended time. Control-IQ setting the rate to zero is reported separately.
   - 0008: a gap starts at 15 minutes. Change `cgm_gaps.min_minutes` for another limit.
   - 0009: steps up to 60 minutes apart are one site change. Change `site_changes.step_window_minutes`.
-  - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds the true time.
+  - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds that time converted to UTC, which can be several minutes early because the pump's clock runs slow.
   - 0005: the alarm names, listed in `docs/operating_docs/PUMP_CODES.md`.
 - Undecided: `scripts/repair_nightly_sync_tz.py` and two older docs on `main` hold dated bolus ids and one CGM sequence number from your pump. They name nobody and hold no glucose values, and `main` is public. To settle: accept them, or ask for a history rewrite like the October one. The script should not be run again either way.
 - Undecided: do totals and averages about you count as personal? `docs/ml-notes/clustering.md`, `supervised-models.md` and `ERRATA-2026-10-14.md` hold the length of your history, its coverage, day-type profiles and shares. They name nobody and hold no dated readings, and copies are on older pushed branches. The same kind of number was taken out of the overnight documents. To settle: keep them, or say to remove them, and whether from the history too.
 - Would help: some stretches of the stored history hold neither readings nor basal, although Tandem lists the pump as covering them. Older downloads could lose a part without saying so. The new `fetch` names a part that fails, so the download will show whether Tandem has them. If you remember not using the pump then, that also settles it.
 - Would help: three days you know well, compared by eye with t:connect after the download.
-- For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Your notes stopped partway, so add anything it doesn't cover.
+- For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Every stored column was checked on 2026-12-30: `docs/updates/2026-12-30-field-label-check.md` lists the wrong labels that were not in your notes, and `DATA_CATALOG_V5.md` says how each one was checked.
 
 ## Metrics
 
@@ -33,6 +33,7 @@ In order of how much waits on them.
 - Would help: say whether a `cannula` site-change event reliably marks a new site for you, and how long you usually wear one. Record 0306 compares glucose by day of wear and depends on that.
 - Would help: when you override a bolus upward without entering carbs, is it usually for food you didn't count, or a correction you thought was too small? Record 0308 estimates the mix from glucose afterwards; your answer is the check on it.
 - Waiting on the re-pull, not on you: redo the insulin-on-board check against the pump's own five-minute IOB.
+- Undecided, privacy: earlier versions of `docs/forecasting/README.md` and record 0308 carried summary statistics from your own data. They covered how often unexplained rises happen and when in the day, the effect of infusion-set wear, how day-to-day drift persists, and counts of override boluses. They are gone from the current files but are still in the history of every overnight branch, and of the open pull request into `main`. They never reached `main`. Nothing has been rewritten. To settle: accept them as they are, or have the branches cleaned before merging. A squash merge keeps them out of `main`'s history, but the branches and the pull request would still show them. The same question applies to `scripts/repair_nightly_sync_tz.py` and two older docs, which contain dated pump record numbers.
 
 ## AI insights
 
