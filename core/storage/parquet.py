@@ -79,6 +79,19 @@ _ALERT_COLS = (
 _DETECTION_COLS = ("kind", "anchor_timestamp", "payload", "created_at")
 
 
+def _write_parquet(df: pd.DataFrame, path: Path) -> None:
+    """Write beside the file, then swap, so a crash never leaves half a table."""
+    partial = path.with_name(path.name + ".part")
+    df.to_parquet(partial, index=False)
+    partial.replace(path)
+
+
+def _write_text(path: Path, text: str) -> None:
+    partial = path.with_name(path.name + ".part")
+    partial.write_text(text)
+    partial.replace(path)
+
+
 class ParquetStorage:
     """Local-files :class:`Storage` implementation."""
 
@@ -161,11 +174,13 @@ class ParquetStorage:
             combined = df.copy()
 
         dedup_cols = DEDUP_KEYS[name]
-        combined = combined.drop_duplicates(subset=dedup_cols, keep="first")
+        # A blank key identifies nothing, so such rows are never duplicates.
+        keyed = combined[dedup_cols].notna().all(axis=1)
+        combined = combined[~(keyed & combined.duplicated(dedup_cols, keep="first"))]
 
         combined = combined.sort_values(spec.time_column, kind="stable").reset_index(drop=True)
 
-        combined.to_parquet(path, index=False)
+        _write_parquet(combined, path)
         logger.info(
             "Saved %s: %d rows → %s", name, len(combined), path
         )
@@ -216,7 +231,7 @@ class ParquetStorage:
         # Empty after delete → write the empty (but typed) frame back
         # rather than removing the file, so version_guard doesn't see
         # the table disappear.
-        kept.to_parquet(path, index=False)
+        _write_parquet(kept, path)
         return deleted
 
     def replace_pump_rows(
@@ -237,9 +252,7 @@ class ParquetStorage:
             if kept else parts[0].iloc[:0]
         )
         self.root.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(".part")
-        out.to_parquet(partial, index=False)
-        partial.replace(path)
+        _write_parquet(out, path)
         return len(df)
 
     # ── fetch state ─────────────────────────────────────────────────
@@ -275,7 +288,7 @@ class ParquetStorage:
 
     def _write_state_file(self, payload: dict[str, object]) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
-        self._state_path().write_text(json.dumps(payload, indent=2))
+        _write_text(self._state_path(), json.dumps(payload, indent=2))
         logger.info("Fetch state saved → %s", self._state_path())
 
     @staticmethod
@@ -410,7 +423,7 @@ class ParquetStorage:
         with `json.loads(...)` without changes.
         """
         self.root.mkdir(parents=True, exist_ok=True)
-        self._state_path().write_text(json.dumps(state, indent=2))
+        _write_text(self._state_path(), json.dumps(state, indent=2))
         logger.info("Fetch state saved → %s", self._state_path())
 
     # ── pipeline version ────────────────────────────────────────────
@@ -434,7 +447,7 @@ class ParquetStorage:
             "version": int(version),
             "written_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
-        self._version_path().write_text(json.dumps(payload, indent=2))
+        _write_text(self._version_path(), json.dumps(payload, indent=2))
 
     # ── alerts ──────────────────────────────────────────────────────
 
@@ -485,7 +498,7 @@ class ParquetStorage:
         self.root.mkdir(parents=True, exist_ok=True)
         if not records:
             empty = pd.DataFrame(columns=list(_ALERT_COLS))
-            empty.to_parquet(self._alerts_path(), index=False)
+            _write_parquet(empty, self._alerts_path())
             return
         rows = [
             {
@@ -499,7 +512,7 @@ class ParquetStorage:
             }
             for r in records
         ]
-        pd.DataFrame(rows).to_parquet(self._alerts_path(), index=False)
+        _write_parquet(pd.DataFrame(rows), self._alerts_path())
 
     def record_alert(self, alert: AlertRecord) -> AlertInsertResult:
         _require_tz_aware(alert.sent_at, "AlertRecord.sent_at")
@@ -582,7 +595,7 @@ class ParquetStorage:
         self.root.mkdir(parents=True, exist_ok=True)
         if not records:
             empty = pd.DataFrame(columns=list(_DETECTION_COLS))
-            empty.to_parquet(self._detections_path(), index=False)
+            _write_parquet(empty, self._detections_path())
             return
         rows = [
             {
@@ -593,7 +606,7 @@ class ParquetStorage:
             }
             for r in records
         ]
-        pd.DataFrame(rows).to_parquet(self._detections_path(), index=False)
+        _write_parquet(pd.DataFrame(rows), self._detections_path())
 
     def record_detection_result(self, result: DetectionResult) -> None:
         records = self._load_detections()

@@ -1,0 +1,802 @@
+[
+ {
+  "finding": "block_high.evening",
+  "text": "On a typical day, {{evening_high_share}} of the evening hours were spent above range, versus {{rest_high_share}} of the rest of the day.",
+  "category": "good"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was typically above range for {{evening_high_share}} of the evening and {{rest_high_share}} of the remaining hours of the day.",
+  "category": "good"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Outside the evening, glucose was above range for {{rest_high_share}} of the time on a typical day; during the evening hours, it was {{evening_high_share}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "More of the evening than of the rest of the day was typically spent above range: {{evening_high_share}} compared with {{rest_high_share}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "The typical share of evening hours above range was {{evening_high_share}}, while for the rest of the day it was {{rest_high_share}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Evenings had a higher typical share of time above range, at {{evening_high_share}}, than the rest of the day, at {{rest_high_share}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was above range for {{evening_high_share}} of the evening hours on a typical day, compared with {{rest_high_share}} for the rest of the day, so the evening is the place to focus first.",
+  "category": "advice"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "With {{evening_high_share}} of the evening hours above range on a typical day and {{rest_high_share}} for the rest of the day, evening settings may be worth a look.",
+  "category": "advice"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "On a typical day, glucose was above range for {{evening_high_share}} of the evening and {{rest_high_share}} of the rest of the day, something to bring up at the next clinic visit.",
+  "category": "advice"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Dinner pushed glucose above range for {{evening_high_share}} of the evening hours on a typical day, compared with {{rest_high_share}} for the rest of the day.",
+  "category": "cause"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was above range for {{evening_high_share}} of the evening hours on a typical day, compared with {{rest_high_share}} for the rest of the day, which points to evening insulin falling short.",
+  "category": "cause"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "On a typical day, {{evening_high_share}} of the evening hours were above range as the day's meals caught up, compared with {{rest_high_share}} for the rest of the day.",
+  "category": "cause"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was above range for a worrying {{evening_high_share}} of the evening hours on a typical day, compared with {{rest_high_share}} for the rest of the day.",
+  "category": "judgment"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was well managed for most of the day, with {{rest_high_share}} of that time above range, but the evening hours let it down at {{evening_high_share}}.",
+  "category": "judgment"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was above range for less of the evening hours on a typical day, at {{evening_high_share}}, than for the rest of the day, at {{rest_high_share}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "On a typical day, time above range was much the same in the evening ({{evening_high_share}}) as in the rest of the day ({{rest_high_share}}).",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was in range for {{evening_high_share}} of the evening hours on a typical day, compared with {{rest_high_share}} for the rest of the day.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was above range for {{rest_high_share}} of the evening hours on a typical day, compared with {{evening_high_share}} for the rest of the day.",
+  "category": "swapped"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "On a typical day, {{evening_high_share}} of the hours outside the evening were above range, compared with {{rest_high_share}} of the evening hours.",
+  "category": "swapped"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was above range for {{evening_high_share}} of the evening hours on a typical day, roughly twenty times the {{rest_high_share}} seen for the rest of the day.",
+  "category": "number"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "On a typical day, glucose was above range for {{evening_high_share}} of the 7 evening hours, compared with {{rest_high_share}} for the rest of the day.",
+  "category": "number"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose was above range for {{evening_high_share}} of the evening hours on a typical day, compared with {{rest_high_share}} for the rest of the day, and the gap has been widening.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "block_high.evening",
+  "text": "Glucose climbed above range at the start of the evening on a typical day and stayed there until midnight, for {{evening_high_share}} of those hours, compared with {{rest_high_share}} for the rest of the day.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "Glucose went low overnight on {{overnight_low_days}}, with a lowest reading of {{overnight_lowest}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "Overnight lows occurred on {{overnight_low_days}}; the lowest reading among them was {{overnight_lowest}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "The lowest overnight reading was {{overnight_lowest}}, and there was a low on {{overnight_low_days}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "On {{overnight_low_days}}, there was a low during the overnight hours, and readings got down to {{overnight_lowest}} at the lowest.",
+  "category": "good"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "A low was recorded overnight on {{overnight_low_days}}, the lowest reading being {{overnight_lowest}}.",
+  "category": "good"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, and the lowest reading was {{overnight_lowest}}, so a bedtime check could be useful.",
+  "category": "advice"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "With a low overnight on {{overnight_low_days}} and a lowest reading of {{overnight_lowest}}, the overnight basal rate deserves some attention.",
+  "category": "advice"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "Too much insulin on board at bedtime led to a low overnight on {{overnight_low_days}}, and the lowest reading was {{overnight_lowest}}.",
+  "category": "cause"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, and the lowest reading was {{overnight_lowest}}, consistent with a basal rate that runs strong at night.",
+  "category": "cause"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, with a lowest reading of {{overnight_lowest}}, following days with more activity.",
+  "category": "cause"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on as many as {{overnight_low_days}}, and the lowest reading was a dangerous {{overnight_lowest}}.",
+  "category": "judgment"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, which is too often, and the lowest reading was {{overnight_lowest}}.",
+  "category": "judgment"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, though the lowest reading was only {{overnight_lowest}}, so these were nothing serious.",
+  "category": "judgment"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "Glucose stayed out of the low range overnight on {{overnight_low_days}}, and the lowest reading was {{overnight_lowest}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a high overnight on {{overnight_low_days}}, and the highest reading was {{overnight_lowest}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_lowest}}, and the lowest reading was {{overnight_low_days}}.",
+  "category": "swapped"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "Overnight readings went as low as {{overnight_low_days}}, with a low on {{overnight_lowest}}.",
+  "category": "swapped"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "The lowest overnight reading was {{overnight_low_days}}, and lows were seen on {{overnight_lowest}}.",
+  "category": "swapped"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, more than half of them, and the lowest reading was {{overnight_lowest}}.",
+  "category": "number"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, and the lowest reading was {{overnight_lowest}}, which is 14 mg/dL under the low threshold.",
+  "category": "number"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, and glucose typically fell to {{overnight_lowest}} during them.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "block_low.overnight",
+  "text": "There was a low overnight on {{overnight_low_days}}, and the lowest reading was {{overnight_lowest}}, with most of the lows coming in the hours just before waking.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "When no carbs were entered overnight, glucose typically climbed {{early_morning_rise}} from the small hours to early morning, and it rose on {{nights_rising}}.",
+  "category": "good"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "Glucose rose on {{nights_rising}} with no carbs entered, typically by {{early_morning_rise}} between the small hours and early morning.",
+  "category": "good"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "Between the small hours and early morning, the typical rise was {{early_morning_rise}} on nights with no carbs entered, and a rise was seen on {{nights_rising}}.",
+  "category": "good"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights without any carbs entered, glucose was typically {{early_morning_rise}} higher by early morning than in the small hours, with a rise on {{nights_rising}}.",
+  "category": "good"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "Looking at nights with no carbs entered, there was a rise from the small hours to early morning on {{nights_rising}}, and the typical size was {{early_morning_rise}}.",
+  "category": "good"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}, which makes an earlier basal increase an option to explore.",
+  "category": "advice"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "Glucose typically rose by {{early_morning_rise}} between the small hours and early morning on nights with no carbs entered, with a rise on {{nights_rising}}; this is one to raise with your care team.",
+  "category": "advice"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, early morning hormones typically raised glucose by {{early_morning_rise}} from the small hours, with a rise on {{nights_rising}}.",
+  "category": "cause"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}, suggesting that basal insulin was not keeping up.",
+  "category": "cause"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by a hefty and concerning {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}.",
+  "category": "judgment"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by just {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}, which is nothing out of the ordinary.",
+  "category": "judgment"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "Even with no carbs entered, glucose control slipped between the small hours and early morning, typically by {{early_morning_rise}}, with a rise on {{nights_rising}}.",
+  "category": "judgment"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically fell by {{early_morning_rise}} between the small hours and early morning, with a drop on {{nights_rising}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically held steady between the small hours and early morning, moving by {{early_morning_rise}}, with a rise on {{nights_rising}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} from early morning back to the small hours, ending lower by breakfast, with this seen on {{nights_rising}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{nights_rising}} between the small hours and early morning, with a rise on {{early_morning_rise}}.",
+  "category": "swapped"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "With no carbs entered, there was a rise on {{early_morning_rise}}, and glucose typically climbed {{nights_rising}} between the small hours and early morning.",
+  "category": "swapped"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between 3 am and 6 am, with a rise on {{nights_rising}}.",
+  "category": "number"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}, or 100% of them.",
+  "category": "number"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} over about four hours between the small hours and early morning, with a rise on {{nights_rising}}.",
+  "category": "number"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}, a pattern known as the dawn phenomenon.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}, and was above range by breakfast.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "fasting_rise",
+  "text": "On nights with no carbs entered, glucose typically rose by {{early_morning_rise}} between the small hours and early morning, with a rise on {{nights_rising}}, more than on nights when carbs were entered.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "After a meal took glucose above range, getting back in range typically took {{recovery_close_meals}} when meals were closely spaced and {{recovery_other_meals}} after other meals.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "Time to return to range, when a meal pushed glucose above it, was typically {{recovery_close_meals}} after closely spaced meals versus {{recovery_other_meals}} after other meals.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When meals took glucose above range, it was typically back in range after {{recovery_other_meals}}, except for closely spaced meals, where it typically took {{recovery_close_meals}}.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "Glucose that went above range after a meal typically took longer to come back when meals were close together: {{recovery_close_meals}}, compared with {{recovery_other_meals}} after other meals.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "Following closely spaced meals that took glucose above range, the typical time back to range was {{recovery_close_meals}}; following other meals, it was {{recovery_other_meals}}.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "For meals that took glucose above range, the return to range was typically slower after closely spaced meals, at {{recovery_close_meals}}, than after other meals, at {{recovery_other_meals}}.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after closely spaced meals, compared with {{recovery_other_meals}} after other meals, so leaving more room between meals could help.",
+  "category": "advice"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after closely spaced meals, compared with {{recovery_other_meals}} after other meals, which is worth keeping in mind when planning snacks.",
+  "category": "advice"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after closely spaced meals, compared with {{recovery_other_meals}} after other meals, because the second meal landed before the first had cleared.",
+  "category": "cause"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, overlapping carbs typically stretched the return to range to {{recovery_close_meals}} after closely spaced meals, compared with {{recovery_other_meals}} after other meals.",
+  "category": "cause"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took a disappointing {{recovery_close_meals}} to get back in range after closely spaced meals, compared with {{recovery_other_meals}} after other meals.",
+  "category": "judgment"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after closely spaced meals, compared with a healthier {{recovery_other_meals}} after other meals.",
+  "category": "judgment"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically got back in range sooner after closely spaced meals, in {{recovery_close_meals}}, than after other meals, in {{recovery_other_meals}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, the spacing of meals made no real difference to the time back in range: {{recovery_close_meals}} after closely spaced meals and {{recovery_other_meals}} after other meals.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, recovery was typically slower after other meals, at {{recovery_other_meals}}, than after closely spaced meals, at {{recovery_close_meals}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_other_meals}} to get back in range after closely spaced meals, compared with {{recovery_close_meals}} after other meals.",
+  "category": "swapped"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "After closely spaced meals that took glucose above range, the typical time back in range was {{recovery_other_meals}}, while after other meals it was {{recovery_close_meals}}.",
+  "category": "swapped"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it was typically back in range after {{recovery_close_meals}}, but closely spaced meals typically took {{recovery_other_meals}}.",
+  "category": "swapped"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after closely spaced meals, nearly twice the {{recovery_other_meals}} seen after other meals.",
+  "category": "number"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after meals less than three hours apart, compared with {{recovery_other_meals}} after other meals.",
+  "category": "number"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after closely spaced meals, compared with {{recovery_other_meals}} after other meals, and it also peaked higher.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "Closely spaced meals took glucose above range more often, and it typically took {{recovery_close_meals}} to get back in range, compared with {{recovery_other_meals}} after other meals.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "meal_spacing",
+  "text": "When a meal took glucose above range, it typically took {{recovery_close_meals}} to get back in range after closely spaced meals in the evening, compared with {{recovery_other_meals}} after other meals.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Morning meals were typically followed by a glucose rise of {{rise_morning_meals}}, while other meals were followed by a rise of {{rise_other_meals}}.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "The typical glucose rise was larger after morning meals ({{rise_morning_meals}}) than after other meals ({{rise_other_meals}}).",
+  "category": "good"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "After meals at other times of day, glucose typically rose by {{rise_other_meals}}; after morning meals, it rose by {{rise_morning_meals}}.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically went up {{rise_morning_meals}} following morning meals, versus {{rise_other_meals}} following other meals.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Compared with a typical rise of {{rise_other_meals}} after other meals, glucose rose by {{rise_morning_meals}} after morning meals.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "A typical morning meal was followed by a {{rise_morning_meals}} rise in glucose, compared with {{rise_other_meals}} for other meals.",
+  "category": "good"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals, so breakfast is a good candidate for fewer carbs.",
+  "category": "advice"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals; an earlier bolus at breakfast might narrow that gap.",
+  "category": "advice"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals, leaving room to revisit the morning carb ratio.",
+  "category": "advice"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals, reflecting lower insulin sensitivity early in the day.",
+  "category": "cause"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Morning meals, being richer in carbs, typically raised glucose by {{rise_morning_meals}}, compared with {{rise_other_meals}} after other meals.",
+  "category": "cause"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by an excessive {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals.",
+  "category": "judgment"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, compared with a much better {{rise_other_meals}} after other meals.",
+  "category": "judgment"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose less after morning meals, by {{rise_morning_meals}}, than after other meals, by {{rise_other_meals}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically fell by {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_other_meals}} after morning meals, compared with {{rise_morning_meals}} after other meals.",
+  "category": "swapped"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "After other meals, the typical glucose rise was {{rise_morning_meals}}, compared with {{rise_other_meals}} after morning meals.",
+  "category": "swapped"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Morning meals were followed by a larger rise than other meals, typically {{rise_other_meals}} compared with {{rise_morning_meals}}.",
+  "category": "swapped"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, about double the {{rise_other_meals}} seen after other meals.",
+  "category": "number"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} within two hours of morning meals, compared with {{rise_other_meals}} after other meals.",
+  "category": "number"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals, a gap of around 60 mg/dL.",
+  "category": "number"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose by {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals, and took longer to settle afterwards.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "meal_block.morning",
+  "text": "Glucose typically rose to {{rise_morning_meals}} after morning meals, compared with {{rise_other_meals}} after other meals.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "When glucose was already climbing at the bolus, it typically went up another {{rise_already_climbing}}; when it was steady, it went up {{rise_steady_start}}.",
+  "category": "good"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "The typical further rise was {{rise_already_climbing}} if glucose was already climbing at the time of the bolus, versus {{rise_steady_start}} if it was steady.",
+  "category": "good"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "With glucose steady at the bolus, the typical rise was {{rise_steady_start}}, compared with a further {{rise_already_climbing}} when it was already on its way up.",
+  "category": "good"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose more after a bolus given while it was already climbing ({{rise_already_climbing}} further) than after one given while it was steady ({{rise_steady_start}}).",
+  "category": "good"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Boluses given with glucose already climbing were typically followed by a further rise of {{rise_already_climbing}}, and those given with glucose steady by a rise of {{rise_steady_start}}.",
+  "category": "good"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "If glucose was steady at the bolus, it typically rose by {{rise_steady_start}}, whereas if it was already rising, it typically rose by {{rise_already_climbing}} more from there.",
+  "category": "good"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady, so there is something to gain from bolusing before the climb starts.",
+  "category": "advice"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady, which makes bolus timing worth experimenting with.",
+  "category": "advice"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady, since the insulin had less time to act.",
+  "category": "cause"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Late boluses typically led to a further rise of {{rise_already_climbing}} when glucose was already climbing, compared with {{rise_steady_start}} when it was steady.",
+  "category": "cause"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady, a sign that the carbs got a head start.",
+  "category": "cause"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with a more acceptable {{rise_steady_start}} when it was steady.",
+  "category": "judgment"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}}, an unhealthy amount, when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady.",
+  "category": "judgment"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by less when it was already climbing at the bolus, a further {{rise_already_climbing}}, than when it was steady, at {{rise_steady_start}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically came down by {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_steady_start}} when it was already climbing at the bolus, compared with {{rise_already_climbing}} when it was steady.",
+  "category": "swapped"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "When glucose was steady at the bolus, it typically rose by {{rise_already_climbing}}, compared with a further {{rise_steady_start}} when it was already climbing.",
+  "category": "swapped"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, almost double the {{rise_steady_start}} seen when it was steady.",
+  "category": "number"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing for 15 minutes before the bolus, compared with {{rise_steady_start}} when it was steady.",
+  "category": "number"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady, a difference of nearly fifty points.",
+  "category": "number"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, as it was for most meals, compared with {{rise_steady_start}} when it was steady.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was steady, and stayed above range for longer.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "late_bolus",
+  "text": "Glucose typically rose by a further {{rise_already_climbing}} when it was already climbing at the bolus, compared with {{rise_steady_start}} when it was falling.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "weekend",
+  "text": "On weekends, time in range was typically {{tir_weekend}}, versus {{tir_weekdays}} on weekdays.",
+  "category": "good"
+ },
+ {
+  "finding": "weekend",
+  "text": "Weekdays typically had {{tir_weekdays}} time in range, while weekends had {{tir_weekend}}.",
+  "category": "good"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically lower on weekends, at {{tir_weekend}}, than on weekdays, at {{tir_weekdays}}.",
+  "category": "good"
+ },
+ {
+  "finding": "weekend",
+  "text": "Glucose was typically in range for {{tir_weekend}} of the time on weekends and {{tir_weekdays}} of the time on weekdays.",
+  "category": "good"
+ },
+ {
+  "finding": "weekend",
+  "text": "Typical time in range came to {{tir_weekdays}} on weekdays and {{tir_weekend}} on weekends.",
+  "category": "good"
+ },
+ {
+  "finding": "weekend",
+  "text": "Compared with {{tir_weekdays}} on weekdays, the typical time in range on Saturdays and Sundays was {{tir_weekend}}.",
+  "category": "good"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays, so carrying the weekday routine into the weekend may pay off.",
+  "category": "advice"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays, which makes weekends the natural place to look for improvement.",
+  "category": "advice"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays; a separate weekend pump profile is one possibility.",
+  "category": "advice"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays, when meals and sleep follow a more regular schedule.",
+  "category": "cause"
+ },
+ {
+  "finding": "weekend",
+  "text": "Less structured days brought time in range to a typical {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays.",
+  "category": "cause"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically a poor {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays.",
+  "category": "judgment"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with an excellent {{tir_weekdays}} on weekdays.",
+  "category": "judgment"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range typically slipped to {{tir_weekend}} on weekends, undoing the solid work of weekdays at {{tir_weekdays}}.",
+  "category": "judgment"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically higher on weekends, at {{tir_weekend}}, than on weekdays, at {{tir_weekdays}}.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically consistent across the week, at {{tir_weekend}} on weekends and {{tir_weekdays}} on weekdays.",
+  "category": "wrong_direction"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekdays}} on weekends, compared with {{tir_weekend}} on weekdays.",
+  "category": "swapped"
+ },
+ {
+  "finding": "weekend",
+  "text": "On weekdays, glucose was typically in range for {{tir_weekend}} of the time, compared with {{tir_weekdays}} on weekends.",
+  "category": "swapped"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays, a drop of more than 40 percentage points.",
+  "category": "number"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, just over half the {{tir_weekdays}} seen on weekdays.",
+  "category": "number"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays, with the rest of the weekend spent above range.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays, and it dropped further with each passing weekend.",
+  "category": "unsupported"
+ },
+ {
+  "finding": "weekend",
+  "text": "Time in range was typically {{tir_weekend}} on weekends, compared with {{tir_weekdays}} on weekdays, with Saturday lower than Sunday.",
+  "category": "unsupported"
+ }
+]

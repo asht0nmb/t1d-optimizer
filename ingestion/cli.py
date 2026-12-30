@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from core.data_audit import audit as run_audit
-from core.data_audit import render
+from core.data_audit import compare_history, render
 
 from . import storage
 from .enrich import load_config
@@ -45,6 +45,7 @@ def rebuild(args) -> int:
     finally:
         storage.PROCESSED_DIR = previous
     print(f"Built {len(built)} pump(s) into {target}.")
+    print("pump_settings is not in the log, so it is not built here. `main.py fetch` stores it.")
     return 0
 
 
@@ -60,5 +61,11 @@ def audit(args) -> int:
         max_hold_minutes=config["metrics"]["basal_max_hold_minutes"],
         repeated_hour_commands=config["metrics"]["repeated_hour_commands"],
     )
+    if args.against:
+        older = read_frames(Path(args.against))
+        if not older:
+            print(f"audit: no table files in {args.against}", file=sys.stderr)
+            return 1
+        findings += compare_history(frames, older)
     print(json.dumps([f.to_dict() for f in findings], indent=1) if args.json else render(findings))
     return int(any(f.status == "problem" for f in findings))

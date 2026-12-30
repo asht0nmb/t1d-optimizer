@@ -33,7 +33,9 @@ PIPELINE_VERSION_CHANGELOG: dict[int, str] = {
         "reason fields the builders used to discard. basal and suspension are "
         "keyed on the pump's log position. Suspensions, gaps, site changes and "
         "sensor sessions are derived from full history. Wall times are labelled "
-        "from config, not from TIMEZONE_NAME. v4 files need a full re-fetch."
+        "from config, not from TIMEZONE_NAME. Rows stored earlier are corrected "
+        "when a later fetch brings a clock change or the second part of an "
+        "extended bolus. v4 files need a full re-fetch."
     ),
     4: (
         "Migrated from tconnectsync v2 (reportsfacade byte-level decode) to "

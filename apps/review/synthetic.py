@@ -361,9 +361,10 @@ def build_tables(seed: int = 7) -> dict[str, pd.DataFrame]:
         elif low and bg[i] > 80:
             low = False
 
-    for d in (1, 4, 7, 10, 13, 19, 22, 25):
-        event(d * 1440 + 18 * 60 + int(rng.integers(-60, 60)), "site_change", "cannula", False)
-    event(SITE_FAIL[1], "site_change", "cannula", False)
+    sites = [d * 1440 + 18 * 60 + int(rng.integers(-60, 60)) for d in (1, 4, 7, 10, 13, 19, 22, 25)]
+    # In time order, because log positions are handed out in this order.
+    for m in sorted([*sites, SITE_FAIL[1]]):
+        event(m, "site_change", "cannula", False)
     for at, length in SENSOR_CHANGES:
         event(at, "cgm_session", "stop")
         event(at + length, "cgm_session", "start")

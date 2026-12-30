@@ -52,16 +52,20 @@ export interface ReviewDay {
   gaps: Gap[];
   /** Minutes without readings in gaps too short to draw. */
   short_gaps: number;
+  /** The clocks went back and the pump did not repeat the hour. */
+  skipped_hour: boolean;
   suspensions: Suspension[];
   boluses: Bolus[];
   basal: BasalStep[];
   /** Null means the log does not cover that day, which is not zero. */
   insulin: Record<Purpose | "basal", number | null>;
   carbs: number | null;
+  /** Grams entered on one side of midnight for a bolus listed on the other, or never delivered. */
+  carbs_apart: { earlier: number; later: number; undelivered: number };
   /** Pumps that logged readings or basal this day. */
   pumps: number;
   alarms: { minute: number; name: string; category: string }[];
-  changes: { minute: number; kind: string }[];
+  changes: { minute: number; kind: "site" | "refill" | "refill_after_shutdown" }[];
 }
 
 export interface Metric {

@@ -65,7 +65,11 @@ def fetch_window(api: Any, device_id: str, start: str, end: str) -> RawWindow:
         resp = api.get_pump_logs(
             device_id, lo.isoformat(), hi.isoformat(), event_ids_filter=None
         )
-        _merge(out.events, resp.get("events") or [], seen_events)
+        if not isinstance(resp, dict) or not isinstance(resp.get("events"), list):
+            # An empty list is an answer. No list at all is a failed request,
+            # and must not look like a stretch without events.
+            raise ValueError("Tandem's reply has no list of events")
+        _merge(out.events, resp["events"], seen_events)
         _merge(out.clock_changes, resp.get("clockChanges") or [], seen_changes)
         lo = hi + timedelta(days=1)
     return out
@@ -120,6 +124,14 @@ class RawArchive:
         folder = self.root / serial
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{start}_{end}.json.gz"
+        if path.exists():
+            # Tandem may later return less than it once did, so a file only grows.
+            kept = self._read(path)
+            seen_events = {_key(e) for e in kept.events}
+            seen_changes = {_key(c) for c in kept.clock_changes}
+            _merge(kept.events, window.events, seen_events)
+            _merge(kept.clock_changes, window.clock_changes, seen_changes)
+            window = kept
         payload = {"events": window.events, "clockChanges": window.clock_changes}
         partial = path.with_suffix(".part")
         with gzip.open(partial, "wt", encoding="utf-8") as fh:
@@ -134,9 +146,13 @@ class RawArchive:
 
     def windows(self, serial: str) -> Iterator[RawWindow]:
         for path in sorted((self.root / serial).glob("*.json.gz")):
-            with gzip.open(path, "rt", encoding="utf-8") as fh:
-                data = json.load(fh)
-            yield RawWindow(data["events"], data["clockChanges"])
+            yield self._read(path)
+
+    @staticmethod
+    def _read(path: Path) -> RawWindow:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return RawWindow(data["events"], data["clockChanges"])
 
     def load(self, serial: str) -> RawWindow:
         """Every archived window for one pump, without duplicates."""

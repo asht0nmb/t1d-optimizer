@@ -14,6 +14,7 @@ from core.metrics.windows import window_bounds
 from core.schema import TABLES
 
 _NAMES = ("cgm", "requests", "bolus", "basal", "suspension", "pump_settings")
+_LONG_AGO = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
 _TIME = {"suspension": "suspend_timestamp", "pump_settings": "captured_at"}
 _SETTING_COLUMNS = {
     "start_minute", "basal_u_hr", "isf_mgdl_per_u", "carb_ratio_g_per_u",
@@ -66,8 +67,19 @@ def load(
 
 
 def _read(source: Any, name: str, since: dt.datetime, until: dt.datetime) -> pd.DataFrame:
+    if name == "suspension":  # one that began long before can still run into the period
+        table = _select(source, name, _LONG_AGO, until)
+        if table.empty or "resume_timestamp" not in table.columns:
+            return table
+        resumed = pd.to_datetime(table["resume_timestamp"], utc=True)
+        # No resume recorded: the metric suite decides how long it lasted.
+        return table[resumed.isna() | (resumed > pd.Timestamp(since))]
     if name == "pump_settings":  # the latest snapshot may be from long before
-        since = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
+        return _select(source, name, _LONG_AGO, until)
+    return _select(source, name, since, until)
+
+
+def _select(source: Any, name: str, since: dt.datetime, until: dt.datetime) -> pd.DataFrame:
     if isinstance(source, Mapping):
         return _between(source.get(name), since, until, _TIME.get(name, "timestamp"))
     if name not in TABLES:  # pump_settings does not exist in every version

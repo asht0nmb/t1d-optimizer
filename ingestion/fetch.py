@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, timedelta
+from pathlib import Path
 
 from core.schema import DERIVED_TABLES
 
@@ -11,7 +12,7 @@ from .builders import build_all, build_pump_settings_df
 from .client import fetch_pump_events, get_api, get_pump_metadata
 from .redaction import mask_serial
 from .enrich import load_config
-from .derive import known_clock_changes, rebuild_derived
+from .derive import known_clock_changes, rebuild_derived, refresh_stored_rows
 from .pipeline_version import PIPELINE_VERSION
 from .raw_log import RawArchive, clock_changes, parse_events
 from . import storage as store
@@ -24,9 +25,18 @@ class StaleDataError(RuntimeError):
     """The files on disk were written by another pipeline version."""
 
 
+class IncompleteFetchError(RuntimeError):
+    """Some of the history could not be downloaded. What arrived is stored."""
+
+
 def _require_current_data() -> None:
-    """Refuse to add new rows to files with an older layout."""
+    """Refuse to add new rows to files with an older or unknown layout."""
     found = read_pipeline_version()
+    if found is None and any(store.PROCESSED_DIR.glob("*.parquet")):
+        raise StaleDataError(
+            f"{store.PROCESSED_DIR} has tables but no readable version, so they may be in an "
+            f"older layout. Run `uv run python main.py fetch --clean`, which keeps them."
+        )
     if found not in (None, PIPELINE_VERSION):
         raise StaleDataError(
             f"data/processed was written by pipeline v{found}; this code writes "
@@ -34,8 +44,11 @@ def _require_current_data() -> None:
         )
 
 
-def save_built(dfs: dict, serial: str, config: dict) -> None:
+def save_built(dfs: dict, serial: str, config: dict, changes: list | None = None) -> None:
     """Store one pump's new rows, then recompute what depends on them."""
+    if changes is not None:
+        for name in refresh_stored_rows(store._default_storage(), serial, dfs, changes, config):
+            logger.info("  %s: stored rows corrected", name)
     for name, df in dfs.items():
         if name in DERIVED_TABLES:
             continue
@@ -63,11 +76,35 @@ def rebuild_from_archive(archive: RawArchive, config: dict) -> list[str]:
     return built
 
 
-def run_full_fetch() -> None:
-    """Fetch ALL data from ALL pumps. Always additive (concat + dedup)."""
-    _require_current_data()
+def _finish(state: dict, missing: dict[str, list[str]], done: str) -> None:
+    """Save the bookmarks, then fail if any part of the history is missing."""
+    save_fetch_state(state)
+    if not missing:
+        logger.info(done)
+        return
+    parts = "; ".join(f"pump {p}: {', '.join(r)}" for p, r in missing.items())
+    raise IncompleteFetchError(
+        f"Not everything was downloaded ({parts}). What arrived is stored. "
+        f"Run `uv run python main.py update` to fetch the rest."
+    )
+
+
+def run_full_fetch(*, clean: bool = False) -> Path | None:
+    """Fetch ALL data from ALL pumps. Always additive (concat + dedup).
+
+    With ``clean``, the stored files are first moved to a dated folder, which is
+    returned. That happens only once the login and the pump list have worked.
+    """
+    if not clean:
+        _require_current_data()
     api = get_api()
     metadata = get_pump_metadata(api)
+    if clean and not metadata:
+        raise IncompleteFetchError("Tandem lists no pumps with data. Nothing was changed.")
+    kept = store.set_aside() if clean else None
+    if kept:
+        logger.info("Kept the previous files in %s", kept)
+    missing: dict[str, list[str]] = {}
     state = load_fetch_state()
     config = load_config()
 
@@ -80,10 +117,18 @@ def run_full_fetch() -> None:
         end = pump["maxDateWithEvents"][:10]
 
         logger.info("Pump %s: fetching full range %s → %s", mask_serial(serial), start, end)
-        _process_pump(api, device_id, serial, start, end, state, config, pump)
+        # The bookmark is set again from this fetch, so a failed first part is
+        # not hidden behind an older one.
+        state.pop(serial, None)
+        failed = _process_pump(api, device_id, serial, start, end, state, config, pump)
+        save_fetch_state(state)
+        if not failed and serial not in state:
+            failed = [f"{start} → {end}"]  # answered, but without a single event
+        if failed:
+            missing[mask_serial(serial)] = failed
 
-    save_fetch_state(state)
-    logger.info("Full fetch complete.")
+    _finish(state, missing, "Full fetch complete.")
+    return kept
 
 
 def run_incremental_fetch() -> None:
@@ -95,6 +140,7 @@ def run_incremental_fetch() -> None:
     config = load_config()
 
     logger.info("Incremental update: %d pumps", len(metadata))
+    missing: dict[str, list[str]] = {}
 
     for pump in metadata:
         serial = str(pump["serialNumber"])
@@ -113,10 +159,12 @@ def run_incremental_fetch() -> None:
             start = (date.fromisoformat(last_end) - timedelta(days=1)).isoformat()
             logger.info("Pump %s: incremental from %s → %s", mask_serial(serial), start, max_date)
 
-        _process_pump(api, device_id, serial, start, max_date, state, config, pump)
+        failed = _process_pump(api, device_id, serial, start, max_date, state, config, pump)
+        save_fetch_state(state)
+        if failed:
+            missing[mask_serial(serial)] = failed
 
-    save_fetch_state(state)
-    logger.info("Incremental update complete.")
+    _finish(state, missing, "Incremental update complete.")
 
 
 def run_day_fetch(date_str: str) -> None:
@@ -144,13 +192,17 @@ def run_day_fetch(date_str: str) -> None:
         logger.info("No events returned for %s", date_str)
         return
 
-    dfs = build_all(
-        fetched.events, serial, config,
-        known_clock_changes(store._default_storage(), serial, fetched.clock_changes),
-    )
-    save_built(dfs, serial, config)
+    _archive(serial, fetched)
+    changes = known_clock_changes(store._default_storage(), serial, fetched.clock_changes)
+    save_built(build_all(fetched.events, serial, config, changes), serial, config, changes)
 
     logger.info("Day fetch complete for %s", date_str)
+
+
+def _archive(serial: str, fetched) -> None:
+    archive = RawArchive()
+    for window_start, window_end, window in fetched.windows:
+        archive.save(serial, window_start, window_end, window)
 
 
 def _process_pump(
@@ -162,29 +214,28 @@ def _process_pump(
     state: dict,
     config: dict | None = None,
     pump: dict | None = None,
-) -> None:
-    """Fetch events for one pump, archive the raw log, build all DataFrames, and save."""
+) -> list[str]:
+    """Fetch events for one pump, archive the raw log, build all DataFrames, and save.
+
+    Returns the date ranges that could not be downloaded.
+    """
     fetched = fetch_pump_events(
         api, device_id, start, end, pump_serial=serial,
     )
     events, last_successful_end = fetched.events, fetched.last_successful_end
 
     if not events:
-        logger.info("Pump %s: no events returned", mask_serial(serial))
-        return
+        logger.warning("Pump %s: no events returned", mask_serial(serial))
+        return fetched.failed_ranges
 
-    archive = RawArchive()
-    for window_start, window_end, window in fetched.windows:
-        archive.save(serial, window_start, window_end, window)
+    _archive(serial, fetched)
 
     config = config or {}
-    dfs = build_all(
-        events, serial, config,
-        known_clock_changes(store._default_storage(), serial, fetched.clock_changes),
-    )
+    changes = known_clock_changes(store._default_storage(), serial, fetched.clock_changes)
+    dfs = build_all(events, serial, config, changes)
     if pump is not None:
         dfs["pump_settings"] = build_pump_settings_df(pump)
-    save_built(dfs, serial, config)
+    save_built(dfs, serial, config, changes)
 
     # Update fetch state
     if serial not in state:
@@ -206,3 +257,4 @@ def _process_pump(
         state[serial]["actual_max_date"] = str(max(all_timestamps))[:10]
 
     logger.info("Pump %s: processing complete", mask_serial(serial))
+    return fetched.failed_ranges

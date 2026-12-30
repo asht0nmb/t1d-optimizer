@@ -207,6 +207,7 @@ insights:
   min_days: 10                     # valid days (or nights) needed before a pattern is judged
   min_active_share: 0.7            # share of expected CGM readings needed to look for patterns
   clear_p: 0.01                    # adjusted p at or below this is labelled "clear"
+  small_size_share: 0.5            # a clear difference this share of the needed size is noted, not reported
   clear_low_day_share: 0.5         # lows on this share of days are labelled "clear"
   max_insulin_off_minutes: 30      # a meal with insulin off this long is left out
   day_block: 3                     # days that may resemble each other; shuffled together

@@ -35,6 +35,7 @@ import yaml
 
 from core.alarm_registry import ALARMS, OCCLUSION_NAMES
 from detection.config import get_config
+from detection.readings import glucose_values
 from ingestion.storage import load_df
 from ingestion.version_guard import warn_if_stale
 from ingestion.view_data import (
@@ -364,7 +365,7 @@ def build_daily_figure(
         return None
 
     # Compute stats
-    bg = cgm["bg_mgdl"]
+    bg = glucose_values(cgm, get_config())
     tir = ((bg >= low) & (bg <= high)).mean() * 100
     avg_bg = bg.mean()
     sd_bg = bg.std()

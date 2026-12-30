@@ -25,8 +25,10 @@ from typing import Iterable
 import pandas as pd
 
 from core.bolus_labels import add_bolus_labels
+from core.metrics.windows import active_time, local_day_bounds
 from core.relabel import relabel
 from detection.config import get_config
+from detection.readings import glucose_values
 from ingestion.storage import load_df
 from ingestion.version_guard import warn_if_stale
 from ingestion.view_data import (
@@ -124,13 +126,17 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
     cgm = _filter_day(frames.get("cgm"), target)
     print(f"CGM readings: {len(cgm)}")
     if not cgm.empty:
-        bg = cgm["bg_mgdl"]
-        tir = ((bg >= low) & (bg <= high)).mean() * 100
-        print(f"  Mean BG: {bg.mean():.0f} mg/dL")
-        print(f"  Min/Max: {bg.min()} / {bg.max()} mg/dL")
-        print(f"  Time in range ({low}-{high}): {tir:.0f}%")
-        coverage = len(cgm) / 288 * 100
-        print(f"  Coverage: {coverage:.0f}% ({len(cgm)}/288 expected)")
+        bg = glucose_values(cgm, get_config())
+        if bg.empty:
+            print("  None of them holds a usable value")
+        else:
+            tir = ((bg >= low) & (bg <= high)).mean() * 100
+            print(f"  Mean BG: {bg.mean():.0f} mg/dL")
+            print(f"  Min/Max: {bg.min():.0f} / {bg.max():.0f} mg/dL")
+            print(f"  Time in range ({low}-{high}): {tir:.0f}%")
+        tz = str(cgm["timestamp"].dt.tz or get_config().raw["ingestion"]["timezone"])
+        expected = active_time(cgm, *local_day_bounds(target, tz=tz))[1]
+        print(f"  Coverage: {100 * len(bg) / expected:.0f}% ({len(bg)}/{expected} expected)")
 
     # ── Boluses ──────────────────────────────────────────────────
     bolus = _filter_day(frames.get("bolus"), target)
@@ -161,9 +167,11 @@ def sanity_check(date_str: str, view: ViewMode = "original") -> None:
         tdd_basal = delivered["units"]
         print(f"  Total basal insulin: {tdd_basal:.2f} u")
         print(
-            f"  Suspended: {delivered['suspended_minutes']:.0f} min  |  "
+            f"  Delivering none: {delivered['no_delivery_minutes']:.0f} min  |  "
             f"No basal record: {delivered['unknown_minutes']:.0f} min"
         )
+        if not delivered["complete"]:
+            print("  This total is not reliable: part of the day is unrecorded, repeated or on two pumps")
         sources = basal["rate_source"].value_counts()
         for src, cnt in sources.items():
             print(f"    {src}: {cnt} entries")

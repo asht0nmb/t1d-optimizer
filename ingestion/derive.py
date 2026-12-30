@@ -18,7 +18,7 @@ import pandas as pd
 
 from core.alarm_registry import DELIVERY_STOPPED_ID, canonical_name
 from core.field_labels import FIELDS
-from core.pump_clock import ClockChange, changes_from_frame
+from core.pump_clock import ClockChange, PumpClock, build_segments, changes_from_frame, true_times
 from core.relabel import relabel
 from core.schema import DERIVED_TABLES, TABLES
 from core.storage.protocol import Storage
@@ -33,7 +33,9 @@ __all__ = [
     "derive_suspensions",
     "derive_tables",
     "known_clock_changes",
+    "pump_clock",
     "rebuild_derived",
+    "refresh_stored_rows",
     "upgrade_v4_frames",
 ]
 
@@ -348,7 +350,7 @@ def derive_cgm_sessions(
     for event, at in zip(log.to_dict("records"), _instants(log)):
         info = _details(event["details"])
         if event["event_subtype"] in ("start", "join"):
-            session = info.get("session_start_s")
+            session = info.get("session_start_s", info.get("session_signature"))
             same = current is not None and (
                 current["_action"] == "start" and event["event_subtype"] == "join"
                 or session is not None and session == current["_session"]
@@ -409,7 +411,7 @@ def derive_site_changes(events: pd.DataFrame | None, config: dict) -> pd.DataFra
         if groups:
             last, last_at = groups[-1][-1]
             in_order = _STEP_ORDER[event["event_subtype"]] >= _STEP_ORDER[last["event_subtype"]]
-            if in_order and at - last_at <= window:
+            if in_order and pd.Timedelta(0) <= at - last_at <= window:
                 groups[-1].append((event, at))
                 continue
         groups.append([(event, at)])
@@ -537,6 +539,87 @@ def known_clock_changes(
         stored = stored[stored["pump_serial"] == pump_serial]
     merged = {c.seqnum: c for c in [*changes_from_frame(stored), *fetched]}
     return [merged[k] for k in sorted(merged)]
+
+
+def pump_clock(changes: list[ClockChange], config: dict | None) -> PumpClock:
+    """The clock for one pump, with the home time zone and tolerances in config."""
+    cfg = (config or {}).get("ingestion", {})
+    home = cfg.get("timezone")
+    return PumpClock(build_segments(
+        changes, home or "UTC",
+        snap_minutes=cfg.get("clock_snap_minutes", 15),
+        snap_tolerance_minutes=cfg.get("clock_snap_tolerance_minutes", 10),
+    ), home)
+
+
+def _complete_boluses(stored: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame | None:
+    """Stored boluses with later extended parts added, or None if none changed.
+
+    An extended bolus ends twice. When the first part was stored before the
+    second was logged, the stored row is short by the second part.
+    """
+    later = new[new["extended_units"].notna()].set_index("bolus_id")
+    short = stored["extended_units"].isna() & stored["bolus_id"].isin(later.index)
+    if not short.any():
+        return None
+    out = stored.copy()
+    for i in out.index[short]:
+        row = later.loc[out.at[i, "bolus_id"]]
+        both = row["insulin_units"] > row["extended_units"]
+        for col in ("insulin_units", "insulin_requested"):
+            # A window that starts between the parts holds only the second.
+            out.at[i, col] = row[col] if both else out.at[i, col] + row[col]
+        for col in ("extended_units", "iob_at_completion", "completion_status"):
+            out.at[i, col] = row[col]
+    return out
+
+
+def refresh_stored_rows(
+    storage: Storage,
+    pump_serial: str,
+    new: dict[str, pd.DataFrame],
+    changes: list[ClockChange],
+    config: dict | None,
+) -> list[str]:
+    """Correct rows stored earlier that new events say more about.
+
+    Rows are otherwise only ever added. Two things need more than that: a clock
+    change can move the true time of older rows, and an extended bolus can end
+    after its first part was stored. Call this before storing ``new``. Returns
+    the tables that were rewritten.
+    """
+    def read(name: str) -> pd.DataFrame:
+        return storage.read_table(name, since=_BEGINNING, until=_END, pump_serial=pump_serial)
+
+    rewritten = []
+    bolus = new.get("bolus")
+    if _usable(bolus) and bolus["extended_units"].notna().any():
+        stored = read("bolus")
+        fixed = _complete_boluses(stored, bolus) if not stored.empty else None
+        if fixed is not None:
+            storage.replace_pump_rows("bolus", pump_serial, fixed)
+            rewritten.append("bolus")
+
+    known = read("pump_clock_changes")
+    before = pump_clock(changes_from_frame(known), config)
+    after = pump_clock(changes, config)
+    if before.segments == after.segments:
+        return rewritten
+    for name in TABLES:
+        fields = {f.name for f in FIELDS[name]}
+        if name in DERIVED_TABLES or not {"seqnum", "timestamp_utc"} <= fields:
+            continue
+        stored = read(name)
+        if stored.empty:
+            continue
+        stored["timestamp_utc"] = true_times(stored, before, after)
+        storage.replace_pump_rows(name, pump_serial, stored)
+        rewritten.append(name)
+    # Last, so that a stopped run starts over instead of leaving a mixture.
+    if not known.empty:
+        storage.replace_pump_rows("pump_clock_changes", pump_serial, new["pump_clock_changes"])
+        rewritten.append("pump_clock_changes")
+    return rewritten
 
 
 _BEGINNING = pd.Timestamp("2000-01-01", tz="UTC")

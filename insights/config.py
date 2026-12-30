@@ -28,6 +28,7 @@ class InsightsConfig:
     min_days: int
     min_active_share: float
     clear_p: float
+    small_size_share: float
     clear_low_day_share: float
     max_insulin_off_minutes: float
     day_block: int
