@@ -130,6 +130,28 @@ def _covered(start: np.ndarray, end: np.ndarray) -> float:
     return float(total)
 
 
+def _drop_idle(seg: pd.DataFrame, doses: np.ndarray, idle_hours: float) -> pd.DataFrame:
+    """Leave out long stretches in which no pump gave any insulin.
+
+    A pump that is not worn goes on logging a rate of zero, or falls silent with
+    a stop as its last record. Between two moments
+    of delivery, zeros reaching over ``idle_hours`` or more mean nobody wore it,
+    so they say nothing about the insulin taken.
+    """
+    if seg.empty:
+        return seg
+    start, end = seg["start"].to_numpy(dtype="int64"), seg["end"].to_numpy(dtype="int64")
+    off = seg["rate"].to_numpy(dtype=float) == 0
+    given = np.sort(np.concatenate([start[~off], doses]))
+    stretch = pd.Series(np.searchsorted(given, start[off], side="right"))
+    reach = pd.Series(end[off]).groupby(stretch).transform("max") - pd.Series(
+        start[off]
+    ).groupby(stretch).transform("min")
+    keep = np.ones(len(seg), dtype=bool)
+    keep[off] = (reach < idle_hours * 3.6e12).to_numpy()
+    return seg[keep]
+
+
 def _repeated_hours(basal: pd.DataFrame | None, limit: int) -> np.ndarray:
     """Start of each clock hour one pump ran twice, once per pump and hour.
 
@@ -144,6 +166,23 @@ def _repeated_hours(basal: pd.DataFrame | None, limit: int) -> np.ndarray:
     return pd.DatetimeIndex(count.index[count > limit].get_level_values(1)).as_unit("ns").asi8
 
 
+def _log_reach(at: np.ndarray, tz: str) -> tuple[int, int]:
+    """From the start of a log's first local day to the end of its last one.
+
+    A log says nothing about days before it starts or after it stops.
+    """
+    at = at[at != pd.NaT.value]
+    if not len(at):
+        return 0, 0
+    first, last = (
+        pd.Timestamp(t, unit="ns", tz="UTC").tz_convert(tz).date() for t in (at.min(), at.max())
+    )
+    return (
+        pd.Timestamp(local_day_bounds(first, tz=tz)[0]).value,
+        pd.Timestamp(local_day_bounds(last, tz=tz)[1]).value,
+    )
+
+
 def daily_insulin(
     frames: dict[str, pd.DataFrame],
     *,
@@ -153,27 +192,37 @@ def daily_insulin(
 ) -> pd.DataFrame:
     """One row per local day; ``days`` must be consecutive.
 
-    ``complete`` marks days fit for averaging. Units and carbs are NaN when the
-    records needed to know them are missing, never zero.
+    ``complete`` marks days whose basal record is fit for averaging and that hold
+    no dose of unknown size. Units and carbs are NaN when the records needed to
+    know them are missing, never zero. That includes days the bolus or request log
+    passed in does not reach, so an average also has to skip NaN.
     """
     since, until = (
         pd.Timestamp(local_day_bounds(days[0], tz=tz)[0]),
         pd.Timestamp(local_day_bounds(days[-1], tz=tz)[1]),
     )
     seg = _basal_segments(frames, since, until, settings)
+    bolus, requests = frames.get("bolus"), frames.get("requests")
+    doses = np.array([], dtype="int64")
+    if _usable(bolus, "timestamp", "insulin_units"):
+        given = pd.to_numeric(bolus["insulin_units"], errors="coerce") > 0
+        doses = _ns(bolus.loc[given & bolus["timestamp"].notna(), "timestamp"])
+    seg = _drop_idle(seg, doses, settings.pump_idle_hours)
     seg_start, seg_end = seg["start"].to_numpy(dtype="int64"), seg["end"].to_numpy(dtype="int64")
     rate, seg_pump = seg["rate"].to_numpy(dtype=float), seg["pump"].to_numpy()
     repeated = _repeated_hours(frames.get("basal"), settings.repeated_hour_commands)
-    bolus, requests = frames.get("bolus"), frames.get("requests")
     bolus_ns = units = auto = None
+    bolus_from = bolus_to = carbs_from = carbs_to = 0
     if _usable(bolus, "timestamp", "insulin_units"):
         bolus_ns = _ns(bolus["timestamp"])
+        bolus_from, bolus_to = _log_reach(bolus_ns, tz)
         units = pd.to_numeric(bolus["insulin_units"], errors="coerce").to_numpy(dtype=float)
         # NaN where the label is missing, so an unlabelled dose makes the day unknown
         auto = np.where(units == 0, 0.0, units * _auto_flag(bolus, requests))
     carb_ns = carbs = None
     if _usable(requests, "timestamp", "carbs_g"):
         carb_ns = _ns(requests["timestamp"])
+        carbs_from, carbs_to = _log_reach(carb_ns, tz)
         carbs = pd.to_numeric(requests["carbs_g"], errors="coerce").fillna(0).to_numpy(float)
 
     rows = []
@@ -192,11 +241,12 @@ def daily_insulin(
         repeated_min = 60.0 * np.count_nonzero((repeated >= lo) & (repeated < hi))
 
         bolus_units = auto_units = np.nan
-        if bolus_ns is not None:
+        bolus_logged = bolus_from <= lo < bolus_to
+        if bolus_logged:
             m = (bolus_ns >= lo) & (bolus_ns < hi)
             bolus_units, auto_units = float(units[m].sum()), float(auto[m].sum())
         carbs_g = np.nan
-        if carb_ns is not None:
+        if carbs_from <= lo < carbs_to:
             carbs_g = float(carbs[(carb_ns >= lo) & (carb_ns < hi)].sum())
         rows.append(
             {
@@ -214,7 +264,7 @@ def daily_insulin(
                     100 * known_min / length >= settings.insulin_day_min_known_pct
                     and 100 * repeated_min / length <= 100 - settings.insulin_day_min_known_pct
                     and two_pumps <= settings.basal_max_hold_minutes
-                    and (bolus_ns is None or np.isfinite(bolus_units))
+                    and (not bolus_logged or np.isfinite(bolus_units))
                 ),
             }
         )

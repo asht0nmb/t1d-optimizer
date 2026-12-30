@@ -108,7 +108,9 @@ def compute_metric_suite(
     ``frames`` maps table names (``cgm``, ``basal``, ``bolus``, ``requests``,
     ``suspension``) to DataFrames. Any may be missing. Rows from the day before
     the window and three hours after it are used when present: the first for the
-    basal rate running at midnight, the second for the last meal.
+    basal rate running at midnight, the second for the last meal. A day before the
+    first or after the last row of the bolus or request log given here counts as
+    not recorded, so pass a few days on each side when there are any.
     """
     settings = MetricSettings.from_config(config)
     tz = window.tz
@@ -150,8 +152,8 @@ def compute_metric_suite(
     if not meals.empty:
         meals = meals[(meals["meal_start"] >= since) & (meals["meal_start"] < until)]
         meals = meals.reset_index(drop=True)
-    _insulin(out, insulin, _has_doses(frames.get("bolus"), since, until))
-    _meals(out, meals, insulin, frames, settings)
+    _insulin(out, insulin)
+    _meals(out, meals, insulin, settings)
 
     pump_days = _two_pump_days(raw, tz) | set(
         insulin.loc[insulin["two_pump_minutes"] > settings.basal_max_hold_minutes, "date"]
@@ -177,13 +179,6 @@ def compute_metric_suite(
         meals=meals,
         agp=_agp(clean, local, window, settings),
     )
-
-
-def _has_doses(bolus: pd.DataFrame | None, since: pd.Timestamp, until: pd.Timestamp) -> bool:
-    if bolus is None or not {"timestamp", "insulin_units"} <= set(bolus.columns):
-        return False
-    at = pd.to_datetime(bolus["timestamp"], utc=True)
-    return bool(((at >= since) & (at < until) & bolus["insulin_units"].notna()).any())
 
 
 def _two_pump_days(raw: pd.DataFrame | None, tz: str) -> set[dt.date]:
@@ -259,39 +254,43 @@ def _episodes(out: _Values, episodes: pd.DataFrame, observed: int) -> None:
         out.put(key, rate, observed, "Needs at least 24 hours of CGM data.")
 
 
-def _insulin(out: _Values, insulin: pd.DataFrame, has_bolus: bool) -> None:
+def _insulin(out: _Values, insulin: pd.DataFrame) -> None:
     done = insulin[insulin["complete"]]
-    n = len(done)
-    basal, bolus = done["basal_units"].sum(), done["bolus_units"].sum()
-    why = "No day has a complete insulin record."
-    if not has_bolus:
+    # Days the bolus log does not reach say nothing about boluses.
+    logged = done[done["bolus_units"].notna()]
+    n = len(logged)
+    basal, bolus = logged["basal_units"].sum(), logged["bolus_units"].sum()
+    if insulin["bolus_units"].isna().all():
         why = "No bolus records in this period."
-    ok = n > 0 and has_bolus
-    out.put("total_daily_insulin", (basal + bolus) / n if ok else None, n, why)
-    share = 100 * basal / (basal + bolus) if ok and basal + bolus > 0 else None
-    out.put("basal_share", share, n, why if not ok else "No insulin was delivered.")
-    out.put("bolus_per_day", bolus / n if ok else None, n, why)
-    known = done[done["auto_bolus_units"].notna()]
+    elif done.empty:
+        why = "No day has a complete insulin record."
+    else:
+        why = "No day has both a complete basal record and a bolus record."
+    out.put("total_daily_insulin", (basal + bolus) / n if n else None, n, why)
+    share = 100 * basal / (basal + bolus) if n and basal + bolus > 0 else None
+    out.put("basal_share", share, n, why if not n else "No insulin was delivered.")
+    out.put("bolus_per_day", bolus / n if n else None, n, why)
+    known = logged[logged["auto_bolus_units"].notna()]
     doses = known["bolus_units"].sum()
     out.put("auto_bolus_share",
-            100 * known["auto_bolus_units"].sum() / doses if ok and doses > 0 else None,
-            len(known), why if not ok else "No bolus requests to tell automatic from manual.")
-    out.put("zero_basal_minutes", done["zero_basal_minutes"].mean() if n else None, n,
-            "No day has a complete insulin record.")
+            100 * known["auto_bolus_units"].sum() / doses if doses > 0 else None,
+            len(known), why if not n else "No bolus requests to tell automatic from manual.")
+    out.put("zero_basal_minutes", done["zero_basal_minutes"].mean() if len(done) else None,
+            len(done), "No day has a complete insulin record.")
 
 
 def _meals(
-    out: _Values, meals: pd.DataFrame, insulin: pd.DataFrame, frames: dict, settings: MetricSettings
+    out: _Values, meals: pd.DataFrame, insulin: pd.DataFrame, settings: MetricSettings
 ) -> None:
     done = insulin[insulin["complete"]]
-    n = len(done)
-    ok = n > 0 and _present(frames, "requests") and done["carbs_g"].notna().all()
-    why = "No bolus requests." if n else "No day has a complete pump record."
-    out.put("carbs_per_day", done["carbs_g"].mean() if ok else None, n, why)
-    on_done = 0
+    logged = done[done["carbs_g"].notna()]
+    n = len(logged)
+    why = "No day has a complete pump record." if done.empty else "No bolus requests."
+    out.put("carbs_per_day", logged["carbs_g"].mean() if n else None, n, why)
+    on_logged = 0
     if not meals.empty:
-        on_done = int(meals["meal_start"].dt.date.isin(set(done["date"])).sum())
-    out.put("meals_per_day", on_done / n if ok else None, n, why)
+        on_logged = int(meals["meal_start"].dt.date.isin(set(logged["date"])).sum())
+    out.put("meals_per_day", on_logged / n if n else None, n, why)
 
     clear = meals
     if not meals.empty:
@@ -306,11 +305,6 @@ def _meals(
     out.put("meal_minutes_to_peak", clear["minutes_to_peak"].median() if enough else None, m, few)
     out.put("meal_return_share",
             100 * clear["returned_to_range"].astype(float).mean() if enough else None, m, few)
-
-
-def _present(frames: dict, name: str) -> bool:
-    df = frames.get(name)
-    return df is not None and not df.empty
 
 
 def _panel(values: np.ndarray) -> dict[str, Any]:
