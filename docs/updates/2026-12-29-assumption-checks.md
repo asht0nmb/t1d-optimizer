@@ -1,6 +1,6 @@
 # 2026-12-29: Proposed checks for the pattern records
 
-Ashton asked that the assumptions behind the forecasting patterns be clear,
+The owner asked that the assumptions behind the forecasting patterns be clear,
 auditable and strong. Records 0304 (unlogged rises), 0306 (set wear) and
 0307 (day drift) now each have a "Proposed checks" section. It lists the
 tests each finding should pass and why. The checks have been run once on
