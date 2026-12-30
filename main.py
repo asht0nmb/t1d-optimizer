@@ -11,6 +11,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _fetching(step):
+    """Run a fetch; a refusal or a gap is a message and a failed exit."""
+    from ingestion.fetch import IncompleteFetchError, StaleDataError
+
+    try:
+        return step()
+    except (IncompleteFetchError, StaleDataError) as e:
+        sys.exit(str(e))
+
+
 def main():
     parser = argparse.ArgumentParser(description="T1D Engine — diabetes data intelligence")
     sub = parser.add_subparsers(dest="command")
@@ -86,6 +96,7 @@ def main():
         "audit", help="Check stored data for missing, doubled or unlabelled rows (prints counts only)",
     )
     audit_parser.add_argument("--data", default="data/processed", help="Folder to check")
+    audit_parser.add_argument("--against", help="Older folder: also count hours it has that --data lacks")
     audit_parser.add_argument("--json", action="store_true", help="Print the results as JSON")
 
     dashboard_parser = sub.add_parser(
@@ -148,20 +159,19 @@ def main():
         storage.PROCESSED_DIR = chosen
 
     if args.command == "fetch":
-        from ingestion import run_full_fetch, set_aside
-        if args.clean:
-            kept = set_aside()
-            if kept:
-                print(f"Kept the previous files in {kept}")
-        run_full_fetch()
+        from ingestion import run_full_fetch
+        kept = _fetching(lambda: run_full_fetch(clean=args.clean))
+        if kept:
+            print(f"Kept the previous files in {kept}. To see whether anything they had is missing now:")
+            print(f"  uv run python main.py audit --against {kept}")
 
     elif args.command == "update":
         from ingestion import run_incremental_fetch
-        run_incremental_fetch()
+        _fetching(run_incremental_fetch)
 
     elif args.command == "fetch-day":
         from ingestion import run_day_fetch
-        run_day_fetch(args.date)
+        _fetching(lambda: run_day_fetch(args.date))
 
     elif args.command == "check":
         from scripts.sanity_check import sanity_check

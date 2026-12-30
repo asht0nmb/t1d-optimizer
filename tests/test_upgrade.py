@@ -73,6 +73,20 @@ def test_upgrade_will_not_write_over_files(old_files, tmp_path):
         upgrade_files(old_files, tmp_path / "new", CONFIG)
 
 
+def test_a_stopped_upgrade_leaves_no_folder_to_read(old_files, tmp_path, monkeypatch):
+    def stop(self, version):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr("core.storage.parquet.ParquetStorage.set_pipeline_version", stop)
+        (old_files / ".pipeline_version.json").write_text('{"version": 3}')
+        with pytest.raises(KeyboardInterrupt):
+            upgrade_files(old_files, tmp_path / "new", CONFIG)
+    assert not (tmp_path / "new").exists()
+    upgrade_files(old_files, tmp_path / "new", CONFIG)
+    assert (tmp_path / "new" / "cgm.parquet").exists()
+
+
 def test_a_long_gap_without_basal_is_a_pump_not_in_use():
     cgm = pd.DataFrame({
         "timestamp": _at(0, 5, 5 + 2 * 1440), "bg_mgdl": 100, "backfilled": False,

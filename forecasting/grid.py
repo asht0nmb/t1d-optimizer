@@ -10,6 +10,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from core.cgm_quality import clean_cgm
+
 from forecasting.config import ForecastConfig
 
 STEP = pd.Timedelta(minutes=5)
@@ -84,7 +86,9 @@ def build_grid(frames: dict[str, pd.DataFrame], cfg: ForecastConfig, start=None,
         return acc
 
     c = _on_active_pump(cgm, active).sort_values("timestamp")
-    c = c[c["bg_mgdl"].between(cfg.valid_bg_min, cfg.valid_bg_max)]
+    # The shared CGM rule (record 0200): high and low statuses count as the
+    # sensor limits, values beyond them are held there, bare zeros dropped.
+    c = clean_cgm(c, sensor_low=cfg.valid_bg_min, sensor_high=cfg.valid_bg_max)
     k = step(c["timestamp"])
     ok = (k >= 0) & (k < n)
     bg = np.full(n, np.nan)

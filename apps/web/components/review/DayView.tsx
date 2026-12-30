@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BandBar, HatchDefs, LabelNote, Panel, Swatch, useHatch, useWidth } from "@/components/review/parts";
-import { alarmName, clock, clockTick, dayLabel, dayTotal, duration, gapName, neighbours, pct, purposeName } from "@/lib/review/format";
+import { alarmName, carbNotes, changeName, clock, clockTick, dayLabel, dayTotal, duration, gapName, neighbours, pct, purposeName } from "@/lib/review/format";
 import { areaTo, linear, linePath, rateAt, readingAt, segments, stepPath } from "@/lib/review/geometry";
 import type { Bolus, ReviewBundle, ReviewDay, Span } from "@/lib/review/types";
 
@@ -110,6 +110,8 @@ export function DayView({ bundle, date, mark }: { bundle: ReviewBundle; date: st
               {(day.insulin.unknown ?? 0) > 0 ? <Row name="Purpose not recorded" value={units(day.insulin.unknown)} /> : null}
               <Row name={<>All insulin <LabelNote figure="tdd" labels={bundle.labels} /></>} value={units(total)} strong />
             </dl>
+            {carbNotes(day).map((note) => <p key={note} className="mt-3 text-muted-foreground">{note}</p>)}
+            {day.skipped_hour ? <p className="mt-3 text-muted-foreground">The clocks went back on this day, but the pump did not repeat the hour. That hour counts as missing in the share of readings present, although no readings were lost.</p> : null}
             {day.pumps > 1 ? <p className="mt-3 text-muted-foreground">Two pumps recorded on this day. Repeated readings are counted once.{day.insulin.basal === null ? " Their basal records overlap or are incomplete, so basal is not known." : ""} Boluses and carbs logged by both would be counted twice.</p> : null}
           </Panel>
           <Events day={day} bundle={bundle} />
@@ -262,7 +264,7 @@ function DayChart({
         {day.changes.map((c) => (
           <g key={c.minute}>
             <line x1={x(c.minute)} x2={x(c.minute)} y1={G} y2={axisTop} stroke="hsl(var(--foreground))" strokeDasharray="2 3" />
-            <text x={x(c.minute) + (c.minute > 1200 ? -5 : 5)} y={G + 15} textAnchor={c.minute > 1200 ? "end" : "start"} className="chart-note">Site change</text>
+            <text x={x(c.minute) + (c.minute > 1200 ? -5 : 5)} y={G + 15} textAnchor={c.minute > 1200 ? "end" : "start"} className="chart-note">{changeName[c.kind]}</text>
           </g>
         ))}
 
@@ -390,7 +392,7 @@ function BolusDetail({ bolus: b, bundle, onClose }: { bolus: Bolus; bundle: Revi
 function Events({ day, bundle }: { day: ReviewDay; bundle: ReviewBundle }) {
   const rows = [
     ...day.alarms.map((a) => ({ minute: a.minute, text: alarmName(a.name) })),
-    ...day.changes.map((c) => ({ minute: c.minute, text: "Site change" })),
+    ...day.changes.map((c) => ({ minute: c.minute, text: changeName[c.kind] })),
     ...day.gaps.map((g) => ({ minute: g.from, text: g.cause === "after_data" ? "The data ends here" : g.cause === "clock_change" ? `Pump clock moved ahead ${duration(g.to - g.from)}` : `No readings for ${duration(g.to - g.from)} (${gapName[g.cause].toLowerCase()})` })),
     ...day.suspensions.map((s) => ({
       minute: s.from,

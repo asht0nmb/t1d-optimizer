@@ -30,6 +30,7 @@ __all__ = [
     "PumpClock",
     "build_segments",
     "changes_from_frame",
+    "true_times",
 ]
 
 
@@ -157,6 +158,34 @@ class PumpClock:
         if wall is None or off is None or pd.isna(wall):
             return pd.NaT
         return pd.Timestamp(wall.replace(tzinfo=None) - off, tz="UTC")
+
+
+def true_times(rows: pd.DataFrame, before: PumpClock, after: PumpClock) -> pd.Series:
+    """``timestamp_utc`` for stored rows under a newer reading of the clock.
+
+    Worked out from the pump's own time and the log position, so running it
+    twice gives the same answer. The hour skipped in spring cannot be written in
+    the home time zone and is stored an hour late; there ``before`` tells which
+    hour the pump showed.
+    """
+    label = rows["timestamp"]
+    if after._home is not None:
+        label = label.dt.tz_convert(after._home)
+    wall = label.dt.tz_localize(None)
+
+    def offsets(clock: PumpClock) -> pd.Series:
+        found = [clock.offset(None if pd.isna(s) else int(s)) for s in rows["seqnum"]]
+        return pd.Series(pd.to_timedelta(found), index=rows.index)
+
+    hour = pd.Timedelta(hours=1)
+    if after._home is not None and "timestamp_utc" in rows:
+        skipped = (wall - hour).dt.tz_localize(
+            after._home, nonexistent="NaT", ambiguous=False
+        ).isna() & wall.notna()
+        if skipped.any():
+            old = pd.to_datetime(rows["timestamp_utc"], utc=True).dt.tz_localize(None)
+            wall = wall.mask(skipped & (old + offsets(before) == wall - hour), wall - hour)
+    return (wall - offsets(after)).dt.tz_localize("UTC")
 
 
 def changes_from_frame(df: pd.DataFrame | None) -> list[ClockChange]:

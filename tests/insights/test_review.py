@@ -9,8 +9,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pandas as pd
 import pytest
 
+from core.metrics.report import ReportWindow
+from core.metrics.suite import compute_metric_suite
 from core.storage import InMemoryStorage
-from insights import ask, synthetic
+from insights import ask, synthetic, tables
 from insights.config import InsightsConfig, ModelConfig
 from insights.models import ChatClient, ModelError, PrivacyError, require_allowed
 from insights.review import build_review, to_markdown
@@ -310,10 +312,6 @@ def test_advice_without_treatment_words_is_declined(question):
 
 
 def test_suspension_that_began_long_before_the_period_is_kept(default_config, frames):
-    from core.metrics.report import ReportWindow
-    from core.metrics.suite import compute_metric_suite
-    from insights import tables
-
     first = pd.Timestamp("2026-06-01", tz="America/Los_Angeles")
     row = {"pump_serial": synthetic.SERIAL, "suspend_reason": "user"}
     stops = pd.DataFrame([
@@ -336,4 +334,30 @@ def test_suspension_that_began_long_before_the_period_is_kept(default_config, fr
         suite = compute_metric_suite(
             loaded.raw, config=default_config, window=ReportWindow(END, 28, "America/Los_Angeles"))
         day = suite.daily.iloc[0]
-        assert day["insulin_complete"] and day["basal_units"] == pytest.approx(16.2, abs=0.1)
+        assert day["basal_units"] == pytest.approx(16.2, abs=0.1)
+        # Stopped for over a day, so no pump was worn (decision 0205): unknown, not zero.
+        assert day["basal_unknown_minutes"] == pytest.approx(360, abs=5)
+        assert not day["insulin_complete"]
+
+
+def test_pump_taken_off_on_the_last_afternoon_is_unknown_not_zero(default_config):
+    # Off from 14:00 on the last day for 40 hours, so only the time after the period shows
+    # that it reached 24 hours. The last day has 10 hours unknown (decision 0205).
+    long = synthetic.patient("steady", seed=1, days=32, end_date=END + dt.timedelta(days=3))
+    off = pd.Timestamp(END, tz="America/Los_Angeles") + pd.Timedelta(hours=14)
+    on = off + pd.Timedelta(hours=40)
+
+    def worn(t):
+        return (t < off) | (t >= on)
+
+    basal = long["basal"].copy()
+    basal.loc[~worn(basal["timestamp"]), "commanded_rate"] = 0.0
+    source = {**long, "basal": basal,
+              "bolus": long["bolus"][worn(long["bolus"]["timestamp"])],
+              "requests": long["requests"][worn(long["requests"]["timestamp"])]}
+    loaded = tables.load(source, end_date=END, days=28, tz="America/Los_Angeles")
+    day = compute_metric_suite(
+        loaded.raw, config=default_config, window=ReportWindow(END, 28, "America/Los_Angeles")
+    ).daily.iloc[-1]
+    assert day["basal_unknown_minutes"] == pytest.approx(600, abs=5)
+    assert not day["insulin_complete"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -231,3 +232,20 @@ def test_load_frames_returns_all_known_keys(default_config) -> None:
                 "events", "alarms", "site_issues", "cgm_gaps"):
         assert key in frames
         assert isinstance(frames[key], pd.DataFrame)
+
+
+def test_basal_on_a_swap_day_is_added_up_across_pumps(default_config) -> None:
+    """1 U/h until noon on the old pump, 0.5 U/h after on the new one: 12 + 6 U."""
+    from datetime import date
+
+    from ingestion.view_data import basal_by_day
+
+    t = pd.date_range("2031-01-15", periods=288, freq="5min", tz="America/Los_Angeles")
+    first = np.arange(288) < 144
+    basal = pd.DataFrame({
+        "timestamp": t, "seqnum": range(288),
+        "pump_serial": np.where(first, "OLD", "NEW"),
+        "commanded_rate": np.where(first, 1.0, 0.5), "rate_source": "profile",
+    })
+    day = basal_by_day({"basal": basal}, [date(2031, 1, 15)], default_config).iloc[0]
+    assert day["units"] == pytest.approx(18, abs=0.3)

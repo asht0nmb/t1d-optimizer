@@ -18,7 +18,8 @@ Look codes up by `(category, id)`. Names end in `_alarm` or `_alert`, or begin w
 
 What testing on stored data settled:
 
-- Alarm 23 is raised with every alarm that stops delivery, and its first parameter is the id of the alarm that caused it.
+- Alarm 23 is raised together with another alarm, and its first parameter is that alarm's id. The id is the cause of the stop, except 18, which is the reminder that delivery is still off.
+- The second parameter of the low-insulin alerts (0 and 17) and the empty-cartridge alarm (8) is the insulin left in tenths of a unit. The levels are 20, 5 and 1 units.
 - Alerts 50 and 51 come from Control-IQ. They mean it expects glucose to stay high, or to go low.
 - Fall rates are negative numbers stored as unsigned, in tenths of mg/dL per minute.
 - Alarm 26 is a second kind of occlusion and is treated as one everywhere.
@@ -35,6 +36,7 @@ In `tests/core/test_alarm_registry.py`.
 | Id 2 as alarm, alert, sensor alert | `occlusion_alarm`, `low_power_alert_2`, `cgm_high` | the category decides |
 | Alarm 23 with param1 = 2 | cause `occlusion_alarm` | the parameter is an id |
 | Fall-rate param1 = 4294967266 | -3.0 mg/dL per minute | -30 as a signed number |
+| Alert 0 with param2 = 199 | 19.9 units | tenths of a unit |
 | An unlisted alert 99 | `unknown_alert_99` | kept |
 
 ## Alternatives considered

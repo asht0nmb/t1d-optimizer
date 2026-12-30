@@ -107,6 +107,14 @@ _INSULIN: dict[str, Callable[[Totals], np.ndarray]] = {
     "carbs_per_day": _ratio("carbs_g", "one"),
 }
 
+_INSULIN_COLUMNS = {
+    "total_daily_insulin": ["total_units"],
+    "basal_share": ["total_units"],
+    "bolus_per_day": ["bolus_units"],
+    "auto_bolus_share": ["auto_bolus_units", "bolus_units"],
+    "carbs_per_day": ["carbs_g"],
+}
+
 
 def compare_suites(
     before: MetricSuite, after: MetricSuite, *, settings: MetricSettings | None = None
@@ -124,8 +132,8 @@ def compare_suites(
         all_a, all_b = daily_totals(before, settings), daily_totals(after, settings)
         for key, formula in table.items():
             a, b = all_a, all_b
-            if key == "auto_bolus_share":  # days with an unlabelled dose can't count
-                a, b = (d[d["auto_bolus_units"].notna()] for d in (a, b))
+            if key in _INSULIN_COLUMNS:  # days on which these are unknown can't count
+                a, b = (d.dropna(subset=_INSULIN_COLUMNS[key]) for d in (a, b))
             changes[key], p = _change(key, formula, before, after, a, b, settings)
             if p is not None:
                 p_values[key] = p

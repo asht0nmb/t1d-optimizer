@@ -184,6 +184,9 @@ _SENSOR_BY_CLASS = (
 )
 
 
+_NO_TREND = 127
+
+
 def _decode_egv_timestamp(egv_seconds: int, event_dt) -> "datetime | None":
     """Sensor reading time: seconds since 2008-01-01 on the pump's clock.
 
@@ -221,8 +224,12 @@ def build_cgm_df(
             "glucose_status": _named(_GLUCOSE_STATUS, _int(e, "glucoseValueStatusRaw")),
             "backfilled": backfilled,
             "received_timestamp": received if sensor_dt is not None else None,
-            "trend_mgdl_per_min": _float(e, "rateRaw", scale=0.1),
-            "algorithm_state": _int(e, "algorithmStateRaw"),
+            # 0 on a late reading and 127 on any mean "not sent".
+            "trend_mgdl_per_min": (
+                float("nan") if backfilled or _int(e, "rateRaw") == _NO_TREND
+                else _float(e, "rateRaw", scale=0.1)
+            ),
+            "algorithm_state": _int(e, "algorithmStateRaw", "algorithmState"),
             "sensor_type": sensor,
         })
     # Repeated readings are kept: core.cgm_quality decides which one to use.
@@ -439,6 +446,7 @@ _MODE_ACTION = {
     4: "stop_exercise", 5: "stop_all", 6: "start_eating_soon",
     7: "stop_eating_soon",
 }
+_EXERCISE_CHOICE = {0: "continuous", 1: "timed"}
 _SESSION_TYPES = (
     (LidCgmStartSessionGx, "start", "g6"), (LidCgmJoinSessionGx, "join", "g6"),
     (LidCgmStopSessionGx, "stop", "g6"),
@@ -472,8 +480,11 @@ def _describe_event(e) -> tuple[str, str, str | None, dict] | None:
                 "sensor_type": sensor,
                 # Seconds on the sensor's own clock, not wall time.
                 "session_start_s": _num(e, "sessionStartTime"),
+                # A G7 sensor sends this instead of a start time.
+                "session_signature": _int(e, "sessionSignature"),
                 "session_stop_s": _num(e, "sessionStopTime"),
                 "session_join_s": _num(e, "sessionJoinTime"),
+                "sensor_clock_s": _num(e, "cgmTimestamp", "currentTransmitterTime"),
                 "planned_duration_days": _num(e, "sessionDuration"),
                 "join_reason_code": _int(e, "sessionJoinReasonRaw", "sessionJoinReason"),
                 "stop_reason_code": _int(e, "sessionStopReasonRaw", "sessionStopReason"),
@@ -487,8 +498,10 @@ def _describe_event(e) -> tuple[str, str, str | None, dict] | None:
             {
                 "requested_action": _named(_MODE_ACTION, _int(e, "requestedActionRaw")),
                 "exercise_time": _num(e, "exerciseTime"),
+                "exercise_choice": _named(_EXERCISE_CHOICE, _int(e, "exerciseChoiceRaw")),
                 "exercise_stopped_by_timer": _flag(e, "exerciseStoppedByTimerRaw"),
                 "sleep_started_by_user": _flag(e, "sleepStartedByGuiRaw"),
+                "eating_soon_stopped_by_timer": _flag(e, "eatingSoonStoppedByTimerRaw"),
             },
         )
     if isinstance(e, LidAaPcmChange):
@@ -784,13 +797,9 @@ def build_all(
     :func:`ingestion.derive.rebuild_derived`.
     """
     changes = clock_changes or []
-    ingestion_cfg = (config or {}).get("ingestion", {})
-    home = ingestion_cfg.get("timezone")
-    clock = PumpClock(build_segments(
-        changes, home or "UTC",
-        snap_minutes=ingestion_cfg.get("clock_snap_minutes", 15),
-        snap_tolerance_minutes=ingestion_cfg.get("clock_snap_tolerance_minutes", 10),
-    ), home)
+    # Imported here to avoid a circular import at module load time.
+    from .derive import pump_clock
+    clock = pump_clock(changes, config)
     args = (events, pump_serial, clock)
     result = {
         "cgm": build_cgm_df(*args),

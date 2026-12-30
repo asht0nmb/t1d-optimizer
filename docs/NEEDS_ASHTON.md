@@ -15,12 +15,14 @@ In order of how much waits on them.
   - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds the true time.
   - 0005: the alarm names, listed in `docs/operating_docs/PUMP_CODES.md`.
 - Undecided: `scripts/repair_nightly_sync_tz.py` and two older docs on `main` hold dated bolus ids and one CGM sequence number from your pump. They name nobody and hold no glucose values, and `main` is public. To settle: accept them, or ask for a history rewrite like the October one. The script should not be run again either way.
+- Undecided: do totals and averages about you count as personal? `docs/ml-notes/clustering.md`, `supervised-models.md` and `ERRATA-2026-10-14.md` hold the length of your history, its coverage, day-type profiles and shares. They name nobody and hold no dated readings, and copies are on older pushed branches. The same kind of number was taken out of the overnight documents. To settle: keep them, or say to remove them, and whether from the history too.
+- Would help: some stretches of the stored history hold neither readings nor basal, although Tandem lists the pump as covering them. Older downloads could lose a part without saying so. The new `fetch` names a part that fails, so the download will show whether Tandem has them. If you remember not using the pump then, that also settles it.
 - Would help: three days you know well, compared by eye with t:connect after the download.
 - For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Your notes stopped partway, so add anything it doesn't cover.
 
 ## Metrics
 
-- Undecided: are the definitions in `docs/decisions/0200` to `0208` right? They are marked proposed and the code already follows them. To settle: read them, then mark each accepted or say what to change. The two most open to opinion are 0200 (values beyond 40 to 400 are counted as 40 or 400, not dropped) and 0206 (a meal needs entered carbs, so an override without carbs is not a meal).
+- Undecided: are the definitions in `docs/decisions/0200` to `0208` right? They are marked proposed and the code already follows them. To settle: read them, then mark each accepted or say what to change. The two most open to opinion are 0200 (values beyond 40 to 400 are counted as 40 or 400, not dropped) and 0206 (a meal needs entered carbs, so an override without carbs is not a meal). Also new in 0205: when no pump gives basal or a bolus for 24 hours, the pump counts as not worn and those days are left out of insulin and carb averages.
 - Partly settled: stored glucose readings and boluses were checked against the t:connect CSV in the project folder and agree (`docs/updates/2026-12-26-tconnect-export-check.md`). Still wanted: a Dexcom Clarity summary and a t:connect summary that shows basal and total daily insulin, for the same 14 days. Do not commit them.
 
 ## Glucose algorithms

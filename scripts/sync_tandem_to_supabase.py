@@ -62,7 +62,7 @@ from core.schema import DERIVED_TABLES, TABLES
 from core.storage.records import FetchState, UpsertResult
 from core.storage.supabase import SupabaseStorage
 from ingestion.builders import build_all, build_pump_settings_df
-from ingestion.derive import known_clock_changes, rebuild_derived
+from ingestion.derive import known_clock_changes, rebuild_derived, refresh_stored_rows
 from ingestion import redaction
 from ingestion.client import fetch_pump_events, get_api, get_pump_metadata
 from ingestion.enrich import load_config
@@ -293,6 +293,10 @@ def process_pump(
         if gap is not None:
             pump_result.alerts.append(gap)
 
+    if storage is not None and not dry_run:
+        for name in refresh_stored_rows(storage, serial, dfs, changes, config):
+            logger.info("%s: stored rows corrected", name)
+
     for name in TABLES:
         df = dfs.get(name, pd.DataFrame())
         row_count = len(df) if not df.empty else 0
@@ -321,7 +325,10 @@ def process_pump(
     prior_end = (
         fetch_state.payload.get("last_successful_chunk_end") if fetch_state else None
     )
-    candidates = [str(v) for v in (prior_end, fetched.last_successful_end) if v]
+    reached = fetched.last_successful_end
+    if prior_end and start > str(prior_end):
+        reached = None  # a later --start leaves days in between that still need fetching
+    candidates = [str(v) for v in (prior_end, reached) if v]
     if candidates:
         payload["last_successful_chunk_end"] = max(candidates)
     if actual_min:
