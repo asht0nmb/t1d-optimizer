@@ -10,7 +10,7 @@ The log is the one the caller passes in. If a period's first or last day has no 
 
 ## Days when no pump was worn
 
-Found while measuring the first fix. A stopped pump in a drawer goes on logging a rate of zero, or falls silent with a stop as its last record. The suite read both as known time without insulin, so those days were complete. Now, when every pump gives no basal and no bolus for 24 hours or more, the time is unknown. The setting is `metrics.pump_idle_hours`. In the stored data the longest shorter stop is 11 hours and the next is 43, so any value between them gives the same result.
+Found while measuring the first fix. A stopped pump in a drawer goes on logging a rate of zero, or falls silent with a stop as its last record. The suite read both as known time without insulin, so those days were complete. Now, when every pump gives no basal and no bolus for 24 hours or more, the time is unknown. The setting is `metrics.pump_idle_hours`. In the stored data it falls in a wide gap between ordinary stops and unworn pumps, so the exact value matters little.
 
 ## Effect on the stored history
 
