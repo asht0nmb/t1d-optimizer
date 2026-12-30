@@ -171,3 +171,13 @@ export function carbNotes(day: ReviewDay): string[] {
     undelivered ? `${undelivered} g was entered with no delivered bolus on record.` : "",
   ].filter(Boolean);
 }
+
+/** Spells out the source names used in core/field_checks.py. */
+export function evidence(checked: string): string {
+  return checked
+    .replace(/\bVENDOR:/g, "Pump event definitions:")
+    .replace(/\bVENDOR (names?)\b/g, "Taken from the vendor's $1")
+    .replace(/\bVENDOR maps\b/g, "The vendor's code lists")
+    .replace(/\bLOG:/g, "One day of raw log:")
+    .replace(/\bHISTORY:/g, "Stored history:");
+}

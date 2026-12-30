@@ -279,6 +279,10 @@ class TestBundle:
         day = self.day(cgm=cgm[cgm.index % 3 != 1])  # every third reading lost, no gap over 10 minutes
         assert (day["gaps"], day["short_gaps"]) == ([], 480)
 
+    def test_every_checked_label_says_how(self):
+        columns = build_bundle(dict(cgm=readings("2026-01-05 00:00", 12)), config=CONFIG, days=1, origin="synthetic")["columns"]
+        assert all(c["checked"] for c in columns if c["status"] == "verified")
+
     def test_no_identifier_reaches_the_file(self):
         tables = {k: v.assign(pump_serial="SECRET-SERIAL") for k, v in build_tables().items()}
         text = json.dumps(build_bundle(tables, config=CONFIG, origin="personal"))

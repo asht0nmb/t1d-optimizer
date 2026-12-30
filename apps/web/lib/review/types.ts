@@ -217,6 +217,8 @@ export interface Column {
   unit: string;
   status: "verified" | "under_review" | "known_wrong";
   note: string;
+  /** What the label was compared with. */
+  checked: string;
 }
 
 export interface ReviewBundle {
