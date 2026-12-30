@@ -21,28 +21,28 @@ Find out which glucose prediction and retrospective pattern methods suit this da
 
 ## Data handling
 
-- One 5-minute grid. A step holds only records stamped inside it, so no feature sees a later reading. Readings go through the shared CGM cleaning (record 0200), so values past 40 or 400 mg/dL and high or low statuses count as those limits (`forecasting/grid.py`, record 0300). The results below were run when the grid still dropped those readings, so they lean low at the top of the range and will be rerun.
+- One 5-minute grid. A step holds only records stamped inside it, so no feature sees a later reading. Readings go through the shared CGM cleaning (record 0200), so values past 40 or 400 mg/dL and high or low statuses count as those limits (`forecasting/grid.py`, record 0300). The held-out table was rerun on 2026-12-26 after that change. The development-period and direction tables further down predate it.
 - Each day uses the pump with the most CGM rows. Spare pumps log stray basal rows; adding them would double-count insulin.
 - Steps are marked suspect, and never scored, on the last three days of each retired pump (the duplicated, clock-shifted rows found in the data review) and on days where the basal or live CGM stream is denser than the pump writes, which is what a clock set backwards produces. About 1.6% of steps are marked.
 - Correction factor and carb ratio come from solving the pump's own bolus calculation backwards for each user bolus (`core/pump_settings.py`, record 0302). Insulin-on-board computed from the doses, with a 5-hour duration and 65-minute peak, tracks the pump's own reported IOB with a mean absolute difference of 0.54 units and correlation 0.96 across about 7,400 boluses. That is the check that the insulin model is fit for purpose.
 
 ## Forecasting backtest
 
-Rolling origin: each test half-year is scored by models trained only on data ending a day and one horizon before it starts. Choices were made on three half-years from 2024-07 to 2025-12 (111,000 forecasts per horizon). The final 2026 half-years (63,000 forecasts per horizon) were run once at the end. Intervals come from resampling whole days, since forecasts five minutes apart are not independent.
+Rolling origin: each test half-year is scored by models trained only on data ending a day and one horizon before it starts. Choices were made on three half-years from 2024-07 to 2025-12 (111,000 forecasts per horizon). The final 2026 half-years (about 64,000 forecasts per horizon) were run once at the end. Intervals come from resampling whole days, since forecasts five minutes apart are not independent.
 
-Held-out 2026 results, RMSE in mg/dL, and the change against trees on glucose alone with a 95% interval:
+Held-out 2026 results, RMSE in mg/dL, and the change at 60 minutes against trees on glucose alone (95% interval from resampling days, where computed):
 
 | Model | 30 min | 60 min | 90 min | 120 min | 60 min vs glucose-only trees |
 | --- | --- | --- | --- | --- | --- |
-| Persistence (glucose stays put) | 31.0 | 50.0 | 62.0 | 69.9 | +9.0 [+8.5, +9.6] |
-| Damped trend (15-minute slope, one fitted factor) | 28.5 | 48.7 | 61.7 | 69.8 | +7.8 [+7.3, +8.4] |
-| oref-style physiology, nothing fitted | 30.0 | 49.5 | 61.7 | 69.4 | +8.6 [+7.9, +9.5] |
-| Linear, glucose history only | 26.5 | 43.4 | 52.6 | 57.2 | +2.5 [+2.2, +2.8] |
-| Linear, all features | 25.9 | 42.3 | 51.6 | 56.4 | +1.4 [+1.0, +1.8] |
-| Trees, glucose history only | 25.0 | 40.9 | 50.1 | 55.2 | reference |
-| Trees, + raw insulin and carb totals | 24.2 | 39.5 | 48.6 | 53.8 | −1.5 [−1.7, −1.2] |
-| Trees, + physiology features | 24.1 | 39.5 | 48.6 | 53.9 | −1.5 [−1.7, −1.2] |
-| Trees, + physiology, insulin direction enforced | 24.6 | 40.4 | 49.7 | 54.9 | −0.5 [−0.6, −0.3] |
+| Persistence (glucose stays put) | 31.3 | 50.6 | 63.2 | 72.0 | +9.3 [+8.7, +9.9] |
+| Damped trend (15-minute slope, one fitted factor) | 28.6 | 49.2 | 62.7 | 71.8 | +7.9 |
+| oref-style physiology, nothing fitted | 30.1 | 49.6 | 62.0 | 70.3 | +8.3 |
+| Linear, glucose history only | 26.7 | 44.0 | 53.6 | 58.9 | +2.7 |
+| Linear, all features | 26.0 | 42.7 | 52.3 | 57.8 | +1.4 |
+| Trees, glucose history only | 25.1 | 41.3 | 50.9 | 56.6 | reference |
+| Trees, + raw insulin and carb totals | 24.4 | 39.8 | 49.2 | 55.1 | −1.5 [−1.8, −1.2] |
+| Trees, + physiology features | 24.3 | 39.8 | 49.2 | 55.2 | −1.5 |
+| Trees, + physiology, insulin direction enforced | 24.8 | 40.7 | 50.4 | 56.3 | −0.6 [−0.8, −0.4] |
 
 The development half-years gave the same picture; the two best tree models trade places there by under 0.2 mg/dL.
 
@@ -98,7 +98,7 @@ The comparison with a trailing median, rather than zero, is there because the un
 
 ### Likely meals behind zero-carb override boluses
 
-`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. The rule fires on most logged meals and on few corrections, and the override rate falls between them. The share of overrides that look like meals, with its bootstrap interval and a check by starting glucose, is in the private findings file. Only isolated overrides can be scored.
+`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. A high score only says glucose fell less than the dose predicts. An override given while high, because insulin is expected to act less, explains that as well as unlogged food does. So a flagged bolus counts as food-like only when glucose also rose afterwards. The share of overrides carrying food is reported as a range: an upper bound from the flag alone, and a lower figure from the rise test. Both are in the private findings file. Only isolated overrides can be scored.
 
 ## What is not done
 

@@ -16,6 +16,14 @@ Retrospective prior art for the paused live meal-rise detector, and a candidate 
 
 Thresholds are in `patterns` in `config/user_config.yaml`. Suspect steps never open an episode. The trailing median needs 12 hours of values.
 
+## Proposed checks (2026-12-29, not yet in code)
+
+- Threshold sensitivity: the episode rate and the no-carb share at 30, 45 and 60 mg/dL.
+- Recall: hide the carbs of isolated logged meals and count how many open an episode within 90 minutes.
+- Noise: episodes starting on quiet nights (no carbs in 4 hours, no bolus in 3).
+- Site failure: site changes in the 12 hours after an episode, compared with logged-meal episodes.
+- All of these inherit the question of whether the correction factor overstates insulin's effect while glucose is high. Only owner labels can separate that from unlogged food.
+
 ## Known-answer tests
 
 | Input | Expected | Test |

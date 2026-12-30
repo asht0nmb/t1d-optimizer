@@ -33,6 +33,7 @@ In order of how much waits on them.
 - Would help: say whether a `cannula` site-change event reliably marks a new site for you, and how long you usually wear one. Record 0306 compares glucose by day of wear and depends on that.
 - Would help: when you override a bolus upward without entering carbs, is it usually for food you didn't count, or a correction you thought was too small? Record 0308 estimates the mix from glucose afterwards; your answer is the check on it.
 - Waiting on the re-pull, not on you: redo the insulin-on-board check against the pump's own five-minute IOB.
+- Undecided, privacy: earlier versions of `docs/forecasting/README.md` and record 0308 carried summary statistics from your own data. They covered how often unexplained rises happen and when in the day, the effect of infusion-set wear, how day-to-day drift persists, and counts of override boluses. They are gone from the current files but are still in the history of every overnight branch, and of the open pull request into `main`. They never reached `main`. Nothing has been rewritten. To settle: accept them as they are, or have the branches cleaned before merging. A squash merge keeps them out of `main`'s history, but the branches and the pull request would still show them. The same question applies to `scripts/repair_nightly_sync_tz.py` and two older docs, which contain dated pump record numbers.
 
 ## AI insights
 
