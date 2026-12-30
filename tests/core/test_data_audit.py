@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from core.data_audit import audit, render
+from core.data_audit import audit, compare_history, render
 
 T0 = pd.Timestamp("2026-01-10 08:00", tz="America/Los_Angeles")
 
@@ -93,6 +93,31 @@ def test_basal_is_compared_with_the_pumps_counter():
     check = "basal: agrees with the pump's counter"
     assert _status(_counter(5.2), check).status == "ok"
     assert _status(_counter(5.6), check).status == "problem"
+
+
+def test_yesterdays_total_in_the_first_row_is_left_out():
+    frames = _counter(5.2)
+    first = frames["pump_status"].iloc[[0]].assign(
+        seqnum=0, timestamp=T0 - pd.Timedelta(minutes=5), basal_units_today=20.0
+    )
+    frames["pump_status"] = pd.concat([first, frames["pump_status"]], ignore_index=True)
+    found = _status(frames, "basal: agrees with the pump's counter")
+    assert (found.status, found.out_of) == ("ok", 1)
+
+
+def test_no_comparable_day_is_not_a_pass():
+    assert _status(_counter(4.0), "basal: agrees with the pump's counter").status == "skipped"
+
+
+def test_a_day_without_readings_is_counted():
+    found = _status({"cgm": _cgm([0, 5, 2 * 1440])}, "cgm: every day has readings")
+    assert (found.count, found.out_of, found.status) == (1, 3, "look")
+
+
+def test_hours_only_the_older_copy_has_are_a_problem():
+    older, newer = {"cgm": _cgm([0, 60, 120])}, {"cgm": _cgm([60, 125])}
+    (found,) = compare_history(newer, older)
+    assert (found.count, found.out_of, found.status) == (1, 3, "problem")
 
 
 def test_report_shows_counts_and_no_readings():

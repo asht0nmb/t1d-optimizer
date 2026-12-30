@@ -6,7 +6,8 @@ Postgres converters, the draft migration, the JSON export for the web app and
 
 ``status`` is one of:
 
-* ``verified``: the label was checked against stored data or the raw pump log
+* ``verified``: the label was checked against stored data or the raw pump log.
+  ``checked`` says how; the text lives in ``core/field_checks.py``
 * ``under_review``: taken from the vendor's field name, or it rests on a rule
   the owner has not approved yet
 * ``known_wrong``: the stored values do not mean what the name says; ``note``
@@ -17,9 +18,11 @@ Decision record: ``docs/decisions/0006-field-labels.md``.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
-__all__ = ["FIELDS", "Field", "STATUSES", "field", "to_json_dict"]
+from core.field_checks import CHECKS, COMMON
+
+__all__ = ["DETAIL_FIELDS", "FIELDS", "Field", "STATUSES", "field", "to_json_dict"]
 
 STATUSES = ("verified", "under_review", "known_wrong")
 
@@ -35,6 +38,8 @@ class Field:
     required: bool = False
     # False for fields the v4 pipeline dropped: empty until data is re-pulled.
     in_v4: bool = True
+    # What the label was compared with. A verified label must say.
+    checked: str = ""
 
 
 def _new(name: str, kind: str, label: str, unit: str = "", status: str = "verified",
@@ -48,40 +53,46 @@ _SEQ = Field("seqnum", "int", "Position in the pump's own log", required=True,
              note="Always rises, even when the pump's clock goes back.")
 _TS = Field("timestamp", "ts", "Pump clock time, labelled with the home time zone",
             required=True,
-            note="Right for time of day. Off by the clock error when the pump's clock was wrong, or by the zone difference while travelling. Use timestamp_utc for elapsed time.")
-_UTC = _new("timestamp_utc", "ts", "True time", status="under_review",
-            note="Worked out from the pump's clock changes. Empty when they were not captured.")
+            note="Right for time of day. Off by the clock error when the pump's clock was wrong, or by the zone difference while travelling. Use timestamp_utc for elapsed time. The pump's clock also runs slow, by about a minute a month until it is next set.")
+_UTC = _new("timestamp_utc", "ts", "Pump clock time converted to UTC", status="under_review",
+            note="Worked out from the pump's clock changes, and empty when they were not captured. Corrects zones and wrong settings but not slow drift, so it can be several minutes early.")
 
-FIELDS: dict[str, tuple[Field, ...]] = {
+_FIELDS: dict[str, tuple[Field, ...]] = {
     "cgm": (
         _SERIAL, _SEQ, _TS, _UTC,
         Field("bg_mgdl", "int", "Sensor glucose as logged", "mg/dL", required=True,
               note="Uncleaned. A zero stands for a high or low reading, and newer pumps log values past the sensor's 40 to 400 range. Use core.cgm_quality.clean_cgm."),
-        _new("glucose_status", "text", "Whether the value is a number, 'high', 'low' or 'do not show'"),
+        _new("glucose_status", "text", "Whether the value is a number, 'high', 'low' or 'do not show'", status="under_review"),
         Field("backfilled", "bool", "Arrived late, after the sensor reconnected"),
         Field("received_timestamp", "ts", "When the pump received a backfilled reading",
               note="Stored as sensor_timestamp before v5, which said the opposite."),
         _new("trend_mgdl_per_min", "float", "Rate of change reported by the sensor", "mg/dL per minute",
-             "under_review", "Scale (a tenth) is from tconnectsync."),
-        _new("algorithm_state", "int", "Sensor's internal state code", status="under_review"),
+             "under_review", "Empty on backfilled readings, where the pump logs 0 for 'not sent'. The scale is confirmed for G7 only."),
+        _new("algorithm_state", "int", "Sensor's internal state code",
+             note="G7: 2 warm-up, 32 valid reading, 33 invalid reading, 34 to 39 session stopped (34 ended, 35 algorithm failure, 36 by hand, 37 transmitter failure, 38 failed self-check, 39 out of range). G6 uses other codes, and 6, 7 and 14 are valid."),
         _new("sensor_type", "text", "Sensor model: g6, g7, libre2"),
     ),
     "bolus": (
         _SERIAL, Field("bolus_id", "int", "Pump's id for the bolus", required=True),
-        _new("seqnum", "int", "Position in the pump's own log"), _TS, _UTC,
+        _new("seqnum", "int", "Position in the pump's own log"),
+        replace(_TS, label="When the bolus finished, pump clock",
+                note="Not when it was started: requests.timestamp has that. For an extended bolus it is the end of the part given at once."),
+        _UTC,
         Field("insulin_units", "float", "Insulin delivered", "units", required=True),
         _new("insulin_requested", "float", "Insulin requested", "units"),
-        _new("iob_at_completion", "float", "Insulin on board when the bolus ended", "units"),
-        _new("completion_status", "text", "How the bolus ended"),
+        _new("iob_at_completion", "float", "Insulin on board when the bolus ended", "units",
+             note="Includes the bolus itself."),
+        _new("completion_status", "text", "How the bolus ended", status="under_review"),
         _new("extended_units", "float", "Part delivered over time", "units", "under_review",
              "Included in insulin_units. No extended bolus was available to test."),
     ),
     "requests": (
         _SERIAL, Field("bolus_id", "int", "Pump's id for the bolus", required=True),
-        _new("seqnum", "int", "Position in the pump's own log"), _TS, _UTC,
+        _new("seqnum", "int", "Position in the pump's own log"),
+        replace(_TS, label="When the bolus was requested, pump clock"), _UTC,
         Field("carbs_g", "int", "Carbs entered", "g"),
         Field("bg_mgdl", "int", "Glucose used by the calculator", "mg/dL", "under_review",
-              "Not a fingerstick. On user boluses it follows the sensor. On automatic boluses it is a value from Control-IQ, not current glucose. Zero means none."),
+              "Not a fingerstick. On user boluses it follows the sensor. On automatic boluses its meaning is not known: it is not current glucose. Zero means none."),
         Field("iob", "float", "Insulin on board used by the calculator", "units"),
         Field("bolus_source", "text", "Who sized the bolus: user, auto, override"),
         _new("request_type", "text", "Standard, extended, quick, automatic, remote or late"),
@@ -91,7 +102,7 @@ FIELDS: dict[str, tuple[Field, ...]] = {
         _new("carb_ratio_g_per_u", "float", "Carb ratio in force", "g per unit"),
         _new("isf_mgdl_per_u", "float", "Correction factor in force", "mg/dL per unit"),
         _new("target_bg_mgdl", "int", "Target glucose in force", "mg/dL"),
-        _new("correction_included", "bool", "A correction was part of the bolus", status="under_review"),
+        _new("correction_included", "bool", "The calculator worked out a correction dose"),
         _new("declined_correction", "bool", "The user turned the suggested correction down", status="under_review"),
         _new("extended_duration_minutes", "float", "Length of the extended part", "minutes", "under_review"),
         Field("is_auto", "bool", "Sized and started by Control-IQ"),
@@ -117,7 +128,8 @@ FIELDS: dict[str, tuple[Field, ...]] = {
         _SERIAL, _SEQ, _TS, _UTC,
         _new("action", "text", "suspended or resumed"),
         _new("reason", "text", "Why delivery stopped"),
-        _new("cartridge_units", "int", "Insulin left in the cartridge", "units"),
+        _new("cartridge_units", "int", "Insulin left in the cartridge", "units",
+             note="The figure on the pump's screen, mostly in steps of 5."),
         _new("reminder_minutes", "int", "Time until the pump reminds the user to resume", "minutes"),
     ),
     "suspension": (
@@ -129,7 +141,7 @@ FIELDS: dict[str, tuple[Field, ...]] = {
         Field("duration_minutes", "float", "Time without delivery", "minutes"),
         Field("suspend_reason", "text", "User, alarm, malfunction or automatic"),
         Field("cartridge_units_at_suspend", "int", "Insulin left in the cartridge", "units",
-              note="Stored as insulin_at_suspend before v5 and described as insulin on board."),
+              note="Stored as insulin_at_suspend before v5 and described as insulin on board. Mostly in steps of 5."),
         Field("pairing_status", "text", "paired, open, replaced or resume_only", status="under_review"),
         Field("pairing_suspect", "bool", "The pair may not belong together"),
         Field("cause_category", "text", "Alarm, alert or malfunction behind the stop"),
@@ -153,7 +165,7 @@ FIELDS: dict[str, tuple[Field, ...]] = {
         _new("vendor_name", "text", "Name used by tconnectsync"),
         Field("param1", "float", "First raw parameter", note="Meaning depends on the alarm. Use core.alarm_registry.decode_params."),
         Field("param2", "float", "Second raw parameter", note="As param1."),
-        _new("ack_source", "text", "Who dismissed it: user or software"),
+        _new("ack_source", "text", "Who dismissed it: user or software", status="under_review"),
     ),
     "alarm_annunciations": (
         _SERIAL, _SEQ, _TS, _UTC,
@@ -177,7 +189,8 @@ FIELDS: dict[str, tuple[Field, ...]] = {
         _new("completed_at", "ts", "Last step"),
         _new("steps", "text", "Steps done, in order"),
         _new("kind", "text", "full, cartridge_and_tubing, cannula_only and so on", status="under_review"),
-        _new("cartridge_units", "float", "Insulin loaded", "units"),
+        _new("cartridge_units", "float", "The pump's first estimate of the fill", "units",
+             note="Not the amount loaded. It takes only 40, 60, 120, 180 or 240, and 240 means 240 or more."),
         _new("tubing_units", "float", "Insulin used to fill the tubing", "units"),
         _new("cannula_units", "float", "Insulin used to fill the cannula", "units"),
         _new("forced_by_alarm", "bool", "Every step was forced by a battery shutdown", status="under_review"),
@@ -215,13 +228,13 @@ FIELDS: dict[str, tuple[Field, ...]] = {
         _new("iob_units", "float", "Insulin on board by the pump's own model", "units"),
         _new("basal_units_today", "float", "Basal delivered since midnight, pump clock", "units"),
         _new("last_basal_rate", "float", "Rate running", "units per hour"),
-        _new("battery_percent", "float", "Battery charge", "%", "under_review"),
+        _new("battery_percent", "float", "Battery charge", "%"),
     ),
     "bg_readings": (
         _SERIAL, _SEQ, _TS, _UTC,
         _new("bg_mgdl", "int", "Glucose entered or carried into the calculator", "mg/dL"),
         _new("entry", "text", "manual or from_sensor"),
-        _new("source", "text", "pump or remote"),
+        _new("source", "text", "pump or remote", status="under_review"),
         _new("iob", "float", "Insulin on board", "units"),
         _new("isf_mgdl_per_u", "float", "Correction factor in force", "mg/dL per unit"),
         _new("target_bg_mgdl", "int", "Target glucose in force", "mg/dL"),
@@ -236,16 +249,80 @@ FIELDS: dict[str, tuple[Field, ...]] = {
         _new("utc_offset_minutes", "float", "Offset from UTC after the change", "minutes", "under_review"),
     ),
     "pump_settings": (
-        _SERIAL, _new("captured_at", "ts", "Upload the settings came from"),
-        _new("profile_id", "int", "Pump's id for the profile"),
-        _new("start_minute", "int", "Minutes after midnight the segment starts"),
-        _new("profile_name", "text", "Profile name", note="Typed by the user; may be personal."),
-        _new("is_active", "bool", "Profile in use at that upload"),
-        _new("basal_u_hr", "float", "Basal rate", "units per hour"),
-        _new("isf_mgdl_per_u", "float", "Correction factor", "mg/dL per unit"),
-        _new("carb_ratio_g_per_u", "float", "Carb ratio", "g per unit"),
-        _new("target_bg_mgdl", "int", "Target glucose", "mg/dL"),
-        _new("insulin_duration_minutes", "int", "Insulin duration setting", "minutes"),
+        _SERIAL, _new("captured_at", "ts", "Upload the settings came from", status="under_review"),
+        _new("profile_id", "int", "Pump's id for the profile", status="under_review"),
+        _new("start_minute", "int", "Minutes after midnight the segment starts", status="under_review"),
+        _new("profile_name", "text", "Profile name", note="Typed by the user; may be personal.", status="under_review"),
+        _new("is_active", "bool", "Profile in use at that upload", status="under_review"),
+        _new("basal_u_hr", "float", "Basal rate", "units per hour", status="under_review"),
+        _new("isf_mgdl_per_u", "float", "Correction factor", "mg/dL per unit", status="under_review"),
+        _new("carb_ratio_g_per_u", "float", "Carb ratio", "g per unit", status="under_review"),
+        _new("target_bg_mgdl", "int", "Target glucose", "mg/dL", status="under_review"),
+        _new("insulin_duration_minutes", "int", "Insulin duration setting", "minutes", status="under_review"),
+    ),
+}
+
+
+def _with_check(table: str, f: Field) -> Field:
+    text = CHECKS[table].get(f.name) or COMMON.get(f.name, "")
+    return replace(f, checked=text)
+
+
+FIELDS: dict[str, tuple[Field, ...]] = {
+    table: tuple(_with_check(table, f) for f in fields) for table, fields in _FIELDS.items()
+}
+
+
+def _key(name: str, kind: str, label: str, checked: str, unit: str = "",
+         status: str = "verified", note: str = "", in_v4: bool = True) -> Field:
+    return Field(name, kind, label, unit, status, note, in_v4=in_v4, checked=checked)
+
+
+# The keys inside ``events.details``, by event_type. A key is left out of a row
+# when the pump did not send it.
+DETAIL_FIELDS: dict[str, tuple[Field, ...]] = {
+    "site_change": (
+        _key("insulin_volume", "float", "The pump's first estimate of the fill", CHECKS["site_changes"]["cartridge_units"], "units",
+             note="Not the amount loaded. It takes only 40, 60, 120, 180 or 240, and 240 means 240 or more."),
+        _key("insulin_volume_v2", "float", "Second fill figure from newer firmware", "VENDOR name. No fill in the log day.", "units", "under_review",
+             "May be the exact amount.", in_v4=False),
+        _key("prime_size", "float", "Insulin used to fill the tubing or cannula", "HISTORY: sizes match a tubing or cannula fill.", "units"),
+        _key("completion_status", "text", "How the fill ended", "VENDOR names.", status="under_review", in_v4=False),
+    ),
+    "cgm_session": (
+        _key("sensor_type", "text", "Sensor model", "Set by which log event it came from.", in_v4=False),
+        _key("session_start_s", "float", "Session start on the transmitter's own clock", "VENDOR name. Older rows did not keep it.", "seconds",
+             status="under_review", note="Not a date or a time of day.", in_v4=False),
+        _key("session_signature", "int", "Number a G7 sends in place of a start time", "Not checked: too few G7 joins seen.", status="under_review", in_v4=False),
+        _key("session_stop_s", "float", "Session stop on the transmitter's own clock", "VENDOR name.", "seconds", "under_review", in_v4=False),
+        _key("session_join_s", "float", "Session join on the transmitter's own clock", "VENDOR name.", "seconds", "under_review", in_v4=False),
+        _key("sensor_clock_s", "float", "Sensor's own clock at the event", "VENDOR name.", "seconds", "under_review",
+             "Probably seconds since a G7 was started.", in_v4=False),
+        _key("planned_duration_days", "float", "Rated length of the session", "VENDOR name.", "days", "under_review", in_v4=False),
+        _key("join_reason_code", "int", "Vendor's reason code", "Not checked for G7.", status="under_review", in_v4=False),
+        _key("stop_reason_code", "int", "Vendor's reason code", "Not checked for G7.", status="under_review", in_v4=False),
+        _key("stop_session_code", "int", "Vendor's reason code", "Not checked.", status="under_review", in_v4=False),
+    ),
+    "mode_change": (
+        _key("requested_action", "text", "What the user or schedule asked for", "HISTORY: agrees with the mode before and after."),
+        _key("exercise_time", "float", "Exercise timer setting", "HISTORY: fixed choices only, and present on sleep changes too.", "minutes",
+             note="A setting copied onto every mode change. Not time spent exercising."),
+        _key("exercise_choice", "text", "Whether exercise mode was set to run on a timer", "VENDOR names.", status="under_review", in_v4=False),
+        _key("exercise_stopped_by_timer", "bool", "The timer ended exercise mode", "VENDOR name.", status="under_review", in_v4=False),
+        _key("sleep_started_by_user", "bool", "Sleep mode was started by hand, not by the schedule", "VENDOR name.", status="under_review", in_v4=False),
+        _key("eating_soon_stopped_by_timer", "bool", "The timer ended eating-soon mode", "VENDOR name.", status="under_review", in_v4=False),
+    ),
+    "pcm_change": (
+        _key("pump_suspended", "bool", "Delivery was suspended", "LOG: true in the no-control state.", in_v4=False),
+        _key("cgm_available", "bool", "Control-IQ had sensor data", "LOG: false in the state that waits for the sensor.", in_v4=False),
+        _key("calculation_available", "bool", "Control-IQ had a usable calculation", "VENDOR name.", status="under_review", in_v4=False),
+        _key("closed_loop_preferred", "bool", "Control-IQ is switched on", "LOG: false in the open-loop state.", in_v4=False),
+        _key("sufficient_closed_loop_params", "bool", "The settings Control-IQ needs are filled in", "VENDOR name.", status="under_review", in_v4=False),
+    ),
+    "daily_marker": (
+        _key("commanded_basal_rate", "float", "Basal rate at midnight", "HISTORY: equals the rate in force on about 95% of days; the rest sit on a rate change.", "units per hour"),
+        _key("control_state", "text", "Control-IQ state at the daily check", "VENDOR names.", status="under_review"),
+        _key("user_mode", "text", "Sleep, exercise or normal at the daily check", "VENDOR names.", status="under_review"),
     ),
 }
 
@@ -262,4 +339,5 @@ def to_json_dict() -> dict:
     return {
         "schema_version": 5,
         "tables": {t: [asdict(f) for f in fs] for t, fs in FIELDS.items()},
+        "event_details": {t: [asdict(f) for f in fs] for t, fs in DETAIL_FIELDS.items()},
     }

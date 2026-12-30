@@ -9,6 +9,8 @@ import gzip
 import json
 from datetime import datetime, timedelta
 
+import pytest
+
 from ingestion.raw_log import (
     RawArchive,
     RawWindow,
@@ -92,6 +94,15 @@ def test_fetch_splits_long_ranges_and_drops_repeats_and_identifiers():
     assert all("deviceAssignmentId" not in e for e in window.events + window.clock_changes)
 
 
+def test_a_reply_without_an_event_list_is_a_failure():
+    class Broken:
+        def get_pump_logs(self, *args, **kwargs):
+            return {"message": "try later"}
+
+    with pytest.raises(ValueError, match="no list of events"):
+        fetch_window(Broken(), "device", "2031-01-01", "2031-01-02")
+
+
 # ---------------------------------------------------------------- archive
 
 
@@ -108,6 +119,14 @@ def test_archive_round_trip_merges_windows_in_log_order(tmp_path):
     assert [e["sequenceNumber"] for e in loaded.events] == [1, 3, 4]
     assert len(loaded.clock_changes) == 1
     assert not list(tmp_path.rglob("*.part"))
+
+
+def test_a_shorter_reply_does_not_shrink_the_archive(tmp_path):
+    archive = RawArchive(tmp_path)
+    dates = ("TEST1234", "2031-01-15", "2031-01-15")
+    archive.save(*dates, RawWindow([reading(1, at(0), 100), reading(2, at(5), 105)], []))
+    archive.save(*dates, RawWindow([reading(2, at(5), 105), reading(3, at(10), 110)], []))
+    assert [e["sequenceNumber"] for e in archive.load("TEST1234").events] == [1, 2, 3]
 
 
 def test_archive_load_removes_identifiers_from_old_files(tmp_path):

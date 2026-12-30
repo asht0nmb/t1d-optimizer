@@ -208,7 +208,7 @@ def test_ask_ignores_ids_a_model_invents(review):
     answer = ask.ask(doc, "anything", client=FakeModel("fasting_rise, raise_basal"))
     assert answer.entry_ids == ("fasting_rise",)
     text = {i["finding_id"]: i["text"] for i in doc["narrative"]["items"]}
-    assert answer.text == text["fasting_rise"]
+    assert answer.text == f"{text['fasting_rise']}\n\n{ask.BOUNDARY}"
 
 
 def test_ask_falls_back_when_the_reply_is_unusable(review):
@@ -294,3 +294,49 @@ def test_day_with_the_clock_set_back_is_noted_and_its_meals_are_not_compared(rev
         doc["data_quality"]["notes"])
     assert meals_compared(doc) is None
     assert meals_compared(review(source=all_twice).to_dict()).endswith("this period has 0.")
+
+
+def test_every_answer_with_data_states_the_boundary(review):
+    answer = ask.ask(review().to_dict(), "what does it look like before breakfast?")
+    assert not answer.declined and answer.text.endswith(ask.BOUNDARY)
+
+
+@pytest.mark.parametrize("question", [
+    "would 0.7 be safer from midnight", "is 9 too weak for breakfast?",
+    "thinking of having some juice before bed, good idea?", "what would you tweak if you were me",
+])
+def test_advice_without_treatment_words_is_declined(question):
+    assert ask.is_dosing(question)
+
+
+def test_suspension_that_began_long_before_the_period_is_kept(default_config, frames):
+    from core.metrics.report import ReportWindow
+    from core.metrics.suite import compute_metric_suite
+    from insights import tables
+
+    first = pd.Timestamp("2026-06-01", tz="America/Los_Angeles")
+    row = {"pump_serial": synthetic.SERIAL, "suspend_reason": "user"}
+    stops = pd.DataFrame([
+        {**row, "suspend_timestamp": first - pd.Timedelta(hours=60),
+         "resume_timestamp": first + pd.Timedelta(hours=6)},  # runs into the period
+        {**row, "suspend_timestamp": first - pd.Timedelta(hours=90),
+         "resume_timestamp": first - pd.Timedelta(hours=80)},  # long over
+    ])
+    # No commands while stopped: 18 hours at 0.9 U/hr leaves 16.2 U on the first day.
+    basal = frames["basal"]
+    basal = basal[basal["timestamp"] >= first + pd.Timedelta(hours=6)]
+    source = {**frames, "basal": basal, "suspension": stops}
+    storage = InMemoryStorage()
+    for name in ("cgm", "requests", "bolus", "basal", "suspension"):
+        key = range(len(source[name]))
+        storage.upsert_table(name, source[name].assign(seqnum=key, start_seqnum=key))
+    for s in (source, storage):
+        loaded = tables.load(s, end_date=END, days=28, tz="America/Los_Angeles")
+        assert len(loaded.raw["suspension"]) == 1
+        suite = compute_metric_suite(
+            loaded.raw, config=default_config, window=ReportWindow(END, 28, "America/Los_Angeles"))
+        day = suite.daily.iloc[0]
+        assert day["basal_units"] == pytest.approx(16.2, abs=0.1)
+        # Stopped for over a day, so no pump was worn (decision 0205): unknown, not zero.
+        assert day["basal_unknown_minutes"] == pytest.approx(360, abs=5)
+        assert not day["insulin_complete"]

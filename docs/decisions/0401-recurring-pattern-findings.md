@@ -38,6 +38,8 @@ Thresholds named below are in `insights` in `config/user_config.yaml`.
 
 **Lows.** They skip the chance test on purpose. A repeated low matters even in a small sample. A low that was seen counts even on a day with too few readings to judge, and any lows below the reporting bar are still listed with their count and lowest value. If more than half of the blocks qualify, they become one finding, `any_low`, because lows at all hours are not a time-of-day pattern.
 
+**Small but consistent.** A difference that holds its direction, has an adjusted p-value of at most `clear_p`, and is at least `small_size_share` of the size needed is listed among the unreported patterns with its numbers. It is not a finding. In testing, most small planted patterns were missed for their size and not for weak evidence.
+
 **Strength.** `clear` when the adjusted p-value is at most `clear_p`, or for lows when they occur on at least `clear_low_day_share` of days. Otherwise `moderate`.
 
 A finding never says why something happened. It carries caveats naming other explanations the data can't rule out.
@@ -68,4 +70,4 @@ None on stored tables.
 
 `insights-eval` plants patterns of known size in made-up patients and counts how often each is found, and counts findings in patients with nothing planted. Results are in `docs/operating_docs/INSIGHTS.md`.
 
-Thresholds are starting points chosen by judgment, not clinical standards, and need the owner's review. Moderate patterns are often missed in 28 days. Not being reported does not show a pattern is absent.
+Thresholds are starting points chosen by judgment, not clinical standards, and need the owner's review. Not being reported does not show a pattern is absent.

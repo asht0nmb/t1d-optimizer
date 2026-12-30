@@ -156,9 +156,10 @@ def test_closed_suspension_without_a_true_resume_is_not_open():
 
 
 def test_null_rate_source_is_accepted():
-    b = basal("2026-04-14", "2026-04-15", 0.0)
+    # 00:00 to 11:55, the last one held for 15 minutes
+    b = basal("2026-04-14", "2026-04-14 12:00", 0.0)
     b["rate_source"] = pd.array([None] * len(b), dtype="string")
-    assert rows("2026-04-14", basal=b).iloc[0]["zero_basal_minutes"] == 1440
+    assert rows("2026-04-14", basal=b).iloc[0]["zero_basal_minutes"] == 730
 
 
 # --- missing data is withheld, never zero

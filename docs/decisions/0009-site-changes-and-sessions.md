@@ -14,7 +14,7 @@ A site change was three unrelated events, so counting changes or measuring wear 
 
 ## Definition
 
-Steps belong together while they follow the order cartridge, tubing, cannula (a step may repeat) and are at most 60 minutes apart. `kind` says which steps were done, for example `full` or `cartridge_and_tubing`. `forced_by_alarm` is true when every step followed a battery shutdown, because the pump then asks for a refill that is not a new site.
+Steps belong together while they follow the order cartridge, tubing, cannula (a step may repeat) and are at most 60 minutes apart. `kind` says which steps were done, for example `full` or `cartridge_and_tubing`. `forced_by_alarm` is true when every step followed a battery shutdown, because the pump then asks for a refill that is not a new site. `cartridge_units` is the pump's first estimate of the fill, in coarse steps that stop at 240, and is not the amount loaded.
 
 A session runs from its start to its stop. Joining the same session again after a restart does not begin a new one. With no logged stop the end stays empty, because the next start is not when the last sensor stopped. `end_cause` is the sensor alert beside the stop.
 

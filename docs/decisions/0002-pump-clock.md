@@ -18,6 +18,10 @@ Each clock change gives the wall time before and after, so the offset from UTC i
 
 Events are placed in a stretch by their position in the pump's log (`seqnum`), which always rises. With no logged change there is nothing to anchor to, and `timestamp_utc` stays empty rather than guessed. Tandem sends the pump's whole clock history with each window; stored changes are read as well in case that stops.
 
+A clock change can also move the true time of events stored earlier. Whenever the changes known for a pump grow, `timestamp_utc` is worked out again for all of its stored rows, so fetching in pieces gives the same rows as fetching at once.
+
+The hour skipped in spring does not exist in the home time zone. If the pump shows 02:30 on that day, `timestamp` is stored as 03:30 while `timestamp_utc` stays right.
+
 Use `timestamp` for time of day and `timestamp_utc` for elapsed time.
 
 ## Known-answer tests

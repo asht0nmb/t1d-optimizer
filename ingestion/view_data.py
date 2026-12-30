@@ -24,7 +24,8 @@ import pandas as pd
 
 from detection.config import AppConfig, get_config
 from core.bolus_labels import BOLUS_LABEL_COLUMNS
-from core.insulin_delivery import basal_segments, basal_summary
+from core.metrics.insulin import daily_insulin
+from core.metrics.settings import MetricSettings
 from core.relabel import relabel
 from ingestion.storage import PARQUET_FILES, load_df
 from ingestion.upgrade import upgrade_frames
@@ -103,22 +104,26 @@ def basal_by_day(
     days: Iterable[date],
     config: AppConfig | None = None,
 ) -> pd.DataFrame:
-    """Basal units, suspended minutes and unrecorded minutes per local day.
+    """Basal units, minutes without delivery and unrecorded minutes per local day.
+
+    Two pumps on one day are added up. ``complete`` is false when the day's
+    total should not be trusted, such as when too much of it has no record.
 
     Every report and chart gets its basal total here, so they cannot disagree.
     Indexed by date.
     """
-    raw = (config or get_config()).raw
-    hold = raw["metrics"]["basal_max_hold_minutes"]
-    tz = raw["ingestion"]["timezone"]
-    basal, suspension = frames.get("basal"), frames.get("suspension")
+    config = config or get_config()
+    tz = config.raw["ingestion"]["timezone"]
+    basal = frames.get("basal")
     if basal is not None and not basal.empty:
         tz = basal["timestamp"].dt.tz or tz
-    rows = {}
-    for day in days:
-        start = pd.Timestamp(day).tz_localize(tz)
-        end = pd.Timestamp(day + timedelta(days=1)).tz_localize(tz)
-        rows[day] = basal_summary(
-            basal_segments(basal, suspension, start, end, max_hold_minutes=hold)
-        )
-    return pd.DataFrame.from_dict(rows, orient="index")
+    days = list(days)
+    first, last = min(days), max(days)
+    span = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    table = daily_insulin(
+        frames, days=span, tz=str(tz), settings=MetricSettings.from_config(config)
+    ).set_index("date")
+    return table.loc[days].rename(columns={
+        "basal_units": "units", "zero_basal_minutes": "no_delivery_minutes",
+        "basal_unknown_minutes": "unknown_minutes",
+    })[["units", "no_delivery_minutes", "unknown_minutes", "complete"]]

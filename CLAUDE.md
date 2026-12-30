@@ -29,7 +29,7 @@ uv run python main.py doctor              # check on-disk parquet matches PIPELI
 uv run python main.py update              # incremental pump fetch into data/processed/
 uv run python main.py check --date YYYY-MM-DD [--view enriched]
 uv run python main.py dashboard           # local Streamlit dashboard
-uv run python main.py audit               # data-quality checks, counts only
+uv run python main.py audit               # data-quality checks, counts only (--against OLD_FOLDER for lost history)
 uv run python main.py upgrade             # relabel stored files into data/upgraded, no download
 uv run python main.py rebuild             # rebuild tables from the raw log archive into data/rebuilt
 uv run python main.py review --open       # web dashboard on this computer (--demo for made-up data)

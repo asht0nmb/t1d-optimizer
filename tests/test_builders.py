@@ -673,3 +673,27 @@ class TestBuildAll:
         with caplog.at_level(logging.WARNING, logger="ingestion.builders"):
             build_all(events, SERIAL)
         assert any("FakeUnknownEvent" in msg for msg in caplog.messages)
+
+
+class TestLabelsFromTheFieldCheck:
+    """docs/updates/2026-12-30-field-label-check.md"""
+
+    def test_a_backfilled_reading_has_no_trend(self):
+        # The pump logs rate 0 on every late reading, which would read as flat.
+        at = datetime(2026, 3, 20, 10, 0, tzinfo=PST)
+        live, late, none = _cgm(at, 150, 1), _cgm_backfill(at, at - timedelta(minutes=30), 140, 2), _cgm(at, 150, 3)
+        live.rateRaw, late.rateRaw, none.rateRaw = -12, 0, 127
+        trend = build_cgm_df([live, late, none], SERIAL).set_index("seqnum")["trend_mgdl_per_min"]
+        assert trend[1] == pytest.approx(-1.2)
+        assert pd.isna(trend[2]) and pd.isna(trend[3])
+
+    def test_every_details_key_has_a_label(self):
+        from core.field_labels import DETAIL_FIELDS
+        from ingestion import builders as b
+
+        emitted: dict[str, set[str]] = {}
+        classes = [c for c, *_ in (*b._FILL_TYPES, *b._SESSION_TYPES)]
+        for cls in (*classes, b.LidAaUserModeChange, b.LidAaPcmChange, b.LidNewDay, b.LidAaDailyStatus):
+            kind, _, _, details = b._describe_event(MagicMock(spec=cls))
+            emitted.setdefault(kind, set()).update(details)
+        assert emitted == {k: {f.name for f in fs} for k, fs in DETAIL_FIELDS.items()}

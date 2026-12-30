@@ -14,7 +14,9 @@ The stored values were right and several names were wrong. `sensor_timestamp` he
 
 ## Definition
 
-Status is `verified` (checked against stored data or the raw log), `under_review` (rests on the vendor's field name or an unapproved rule) or `known_wrong`.
+Status is `verified` (checked against stored data or the raw log), `under_review` (rests on the vendor's field name or an unapproved rule) or `known_wrong`. A column can only be `verified` when `core/field_checks.py` says what it was compared with, and a test enforces this. The first version treated `verified` as the default, which hid several wrong labels until the check of 2026-12-30.
+
+The keys inside `events.details` have labels of their own in `DETAIL_FIELDS`.
 
 `core/relabel.py` turns v4 frames into v5 names without changing a value. Columns v4 never stored come back empty. A v5 frame passes through unchanged.
 

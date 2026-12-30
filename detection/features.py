@@ -41,7 +41,6 @@ Documented choices (plan left these open):
 from __future__ import annotations
 
 from datetime import date as _date
-from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -49,9 +48,10 @@ import pandas as pd
 
 from core.bolus_labels import is_meal
 from core.cgm_quality import clean_cgm as clean_cgm_rows
-from core.insulin_delivery import basal_segments, basal_summary
 from core.metrics.cgm_metrics import time_in_range
+from core.metrics.insulin import daily_insulin
 from core.metrics.settings import MetricSettings
+from core.metrics.windows import local_day_bounds
 from detection.config import AppConfig
 from detection.readings import glucose_values
 
@@ -77,9 +77,11 @@ def daily_features(
 
     See module docstring for semantics and documented defaults.
     """
+    # Local midnight to local midnight: 23 or 25 hours on clock-change days.
+    since, until = local_day_bounds(date, tz=config.timezone)
     tz = ZoneInfo(config.timezone)
-    day_start = pd.Timestamp(datetime(date.year, date.month, date.day, tzinfo=tz))
-    day_end = day_start + pd.Timedelta(days=1)
+    day_start = pd.Timestamp(since).tz_convert(tz)
+    day_end = pd.Timestamp(until).tz_convert(tz)
 
     cgm = _slice(frames.get("cgm"), "timestamp", day_start, day_end)
     if "bg_mgdl" in cgm.columns:
@@ -98,16 +100,14 @@ def daily_features(
 
     feats: dict = {"date": date}
     feats.update(_cgm_features(cgm, config))
-    feats.update(_insulin_features(
-        bolus, basal, frames.get("suspension"), day_start, day_end,
-        config.raw.get("metrics", {}).get("basal_max_hold_minutes", 15),
-    ))
+    settings = MetricSettings.from_config(config)
+    feats.update(_insulin_features(frames, bolus, date, config.timezone, settings))
     feats.update(_meal_features(requests))
     feats["overnight_dip"] = _overnight_dip(cgm, day_start)
     feats["mean_postprandial_peak"] = _postprandial_peak(cgm, requests)
     feats["alarm_count"] = _alarm_count(alarms)
     feats["suspension_minutes"] = _suspension_minutes(
-        suspension, day_start, day_end
+        suspension, basal, day_start, day_end, settings.basal_max_hold_minutes
     )
     feats["out_of_range_minutes"] = _out_of_range_minutes(
         cgm_gaps, day_start, day_end
@@ -187,20 +187,28 @@ def _cgm_features(cgm: pd.DataFrame, config: AppConfig) -> dict:
 
 
 def _insulin_features(
+    frames: dict[str, pd.DataFrame],
     bolus: pd.DataFrame,
-    basal: pd.DataFrame,
-    suspension: pd.DataFrame | None,
-    day_start: pd.Timestamp,
-    day_end: pd.Timestamp,
-    max_hold_minutes: float,
+    date: _date,
+    tz: str,
+    settings: MetricSettings,
 ) -> dict:
+    """Bolus total plus basal from ``core.metrics.insulin.daily_insulin``.
+
+    The metric suite builds basal pump by pump, so on a pump-swap day one
+    pump's suspension never cancels the other's delivery. ``insulin_complete``
+    is its ``complete`` flag: False when too much of the day's basal is
+    unknown, or two pumps overlap, and the totals should not be averaged.
+    """
     bolus_total = 0.0
     if bolus is not None and not bolus.empty and "insulin_units" in bolus.columns:
         bolus_total = float(bolus["insulin_units"].astype(float).sum())
 
-    basal_total = basal_summary(basal_segments(
-        basal, suspension, day_start, day_end, max_hold_minutes=max_hold_minutes,
-    ))["units"]
+    day = daily_insulin(
+        {"basal": frames.get("basal"), "suspension": frames.get("suspension")},
+        days=[date], tz=tz, settings=settings,
+    ).iloc[0]
+    basal_total = float(day["basal_units"])
 
     tdi = bolus_total + basal_total
     if bolus_total == 0:
@@ -210,6 +218,7 @@ def _insulin_features(
     return {
         "total_daily_insulin": tdi,
         "basal_bolus_ratio": ratio,
+        "insulin_complete": bool(day["complete"]),
     }
 
 
@@ -292,26 +301,61 @@ def _alarm_count(alarms: pd.DataFrame) -> int:
 
 def _suspension_minutes(
     suspension: pd.DataFrame,
+    basal: pd.DataFrame | None,
     day_start: pd.Timestamp,
     day_end: pd.Timestamp,
+    hold_minutes: float,
 ) -> float:
+    """Minutes of the day when a pump was suspended, overlaps counted once.
+
+    A suspension with no resume ends at the next delivery by any pump, or
+    after ``hold_minutes`` when none follows, and any pump's suspension ends
+    once a different pump delivers. These are the rules ``core.metrics.insulin``
+    uses: a record that simply stopped must not read as days without insulin,
+    and a retired pump's last suspension does not cover the new pump's
+    delivery.
+    """
     if (
         suspension is None
         or suspension.empty
         or "suspend_timestamp" not in suspension.columns
     ):
         return 0.0
-    total = 0.0
+    on_rows = pd.DataFrame(columns=["at", "pump"])
+    if basal is not None and not basal.empty and {"timestamp", "commanded_rate"} <= set(basal.columns):
+        on = pd.to_numeric(basal["commanded_rate"], errors="coerce") > 0
+        on_rows = pd.DataFrame({
+            "at": pd.to_datetime(basal.loc[on, "timestamp"], utc=True),
+            "pump": basal.loc[on, "pump_serial"] if "pump_serial" in basal.columns else "",
+        }).dropna(subset=["at"]).sort_values("at")
+    delivering = pd.DatetimeIndex(on_rows["at"], tz="UTC")
+    hold = pd.Timedelta(minutes=hold_minutes)
+    intervals = []
     for _, row in suspension.iterrows():
         start = row["suspend_timestamp"]
         end = row.get("resume_timestamp")
         if pd.isna(start):
             continue
-        # Unpaired suspend (no resume) → treat as ending at day_end for
-        # today's contribution (mirrors the ongoing-gap decision).
+        start_utc = pd.Timestamp(start).tz_convert("UTC")
         if pd.isna(end):
-            end = day_end
-        total += _overlap_minutes(start, end, day_start, day_end)
+            i = delivering.searchsorted(start_utc, side="right")
+            end = delivering[i] if i < len(delivering) else start + hold
+        pump = row.get("pump_serial")
+        if pump is not None and pd.notna(pump):
+            # A stopped pump says nothing once another one is delivering.
+            other = on_rows[(on_rows["pump"] != pump) & (on_rows["at"] > start_utc)]
+            if len(other):
+                end = min(pd.Timestamp(end), other["at"].iloc[0])
+        lo, hi = max(pd.Timestamp(start), day_start), min(pd.Timestamp(end), day_end)
+        if hi > lo:
+            intervals.append((lo, hi))
+    total, reach = 0.0, None
+    for lo, hi in sorted(intervals):
+        if reach is not None and lo < reach:
+            lo = reach
+        if hi > lo:
+            total += (hi - lo).total_seconds() / 60.0
+        reach = hi if reach is None else max(reach, hi)
     return float(total)
 
 

@@ -10,6 +10,7 @@ away need a new fetch, so the folder keeps its old version number and
 from __future__ import annotations
 
 import logging
+import shutil
 from pathlib import Path
 
 import pandas as pd
@@ -60,13 +61,21 @@ def upgrade_files(source: Path, target: Path, config: dict) -> dict[str, tuple[i
         raise FileNotFoundError(f"no table files in {source}")
     if target.exists() and any(target.iterdir()):
         raise FileExistsError(f"{target} already has files; move them away first")
-    target.mkdir(parents=True, exist_ok=True)
+    # Built beside the target and moved in at the end, so a stopped run is
+    # never taken for a finished one.
+    building = target.with_name(target.name + ".building")
+    if building.exists():
+        shutil.rmtree(building)
+    building.mkdir(parents=True)
     counts = {}
     for name, df in upgrade_frames(frames, config).items():
         counts[name] = (len(frames.get(name, ())), len(df))
         if not df.empty:
-            df.to_parquet(target / PARQUET_FILES[name], index=False)
+            df.to_parquet(building / PARQUET_FILES[name], index=False)
     version = ParquetStorage(root=source).get_pipeline_version()
     if version is not None:
-        ParquetStorage(root=target).set_pipeline_version(version)
+        ParquetStorage(root=building).set_pipeline_version(version)
+    if target.exists():
+        target.rmdir()
+    building.rename(target)
     return counts

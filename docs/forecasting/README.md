@@ -21,7 +21,7 @@ Find out which glucose prediction and retrospective pattern methods suit this da
 
 ## Data handling
 
-- One 5-minute grid. A step holds only records stamped inside it, so no feature sees a later reading. Readings outside 40 to 400 mg/dL are dropped, not clipped (`forecasting/grid.py`, record 0300).
+- One 5-minute grid. A step holds only records stamped inside it, so no feature sees a later reading. Readings go through the shared CGM cleaning (record 0200), so values past 40 or 400 mg/dL and high or low statuses count as those limits (`forecasting/grid.py`, record 0300). The results below were run when the grid still dropped those readings, so they lean low at the top of the range and will be rerun.
 - Each day uses the pump with the most CGM rows. Spare pumps log stray basal rows; adding them would double-count insulin.
 - Steps are marked suspect, and never scored, on the last three days of each retired pump (the duplicated, clock-shifted rows found in the data review) and on days where the basal or live CGM stream is denser than the pump writes, which is what a clock set backwards produces. About 1.6% of steps are marked.
 - Correction factor and carb ratio come from solving the pump's own bolus calculation backwards for each user bolus (`core/pump_settings.py`, record 0302). Insulin-on-board computed from the doses, with a 5-hour duration and 65-minute peak, tracks the pump's own reported IOB with a mean absolute difference of 0.54 units and correlation 0.96 across about 7,400 boluses. That is the check that the insulin model is fit for purpose.
@@ -82,23 +82,23 @@ A point forecast ranks lows worse than current glucose alone. A classifier train
 
 ## Retrospective patterns
 
-`forecasting/episodes.py` (record 0304): the unexplained change per step (observed change minus the modelled effect of insulin and of logged carbs) is compared with its trailing 24-hour median, summed over 45 minutes, and a sum of 45 mg/dL or more opens an episode. Episodes with logged carbs within three hours before or one hour after are kept apart from those without. Over the whole history this gives about 2.7 episodes a day, of which about a fifth have no logged carbs nearby. Most of those still have some bolus nearby.
+`forecasting/episodes.py` (record 0304): the unexplained change per step (observed change minus the modelled effect of insulin and of logged carbs) is compared with its trailing 24-hour median, summed over 45 minutes, and a sum of 45 mg/dL or more opens an episode. Episodes with logged carbs within three hours before or one hour after are kept apart from those without. Episode rates and the share without carbs are in the private findings file.
 
 The comparison with a trailing median, rather than zero, is there because the unexplained change runs above zero over long periods in this data. Either the insulin effect implied by the pump's correction factor is larger than what glucose shows, or there is intake the model never sees. Telling those apart needs the owner's knowledge.
 
-`forecasting/patterns.py` (record 0305): time-of-day blocks over a 28-day window, tested by shuffling block labels within each day and holding the set to a 5% false-discovery rate. Built so that "the worst of eight blocks" is not reported as a finding when it is only the largest of eight noisy numbers. On recent windows it finds overnight and evening blocks differing from mornings in mean glucose and time above 180; some windows show nothing significant, which is the point of testing.
+`forecasting/patterns.py` (record 0305): time-of-day blocks over a 28-day window, tested by shuffling block labels within each day and holding the set to a 5% false-discovery rate. Built so that "the worst of eight blocks" is not reported as a finding when it is only the largest of eight noisy numbers. Which blocks differ in the stored data is in the private findings file. A window can show nothing significant, which is the point of testing.
 
 ### Glucose by day of infusion-set wear
 
-`forecasting/site_age.py` (record 0306) compares each set only with its own first day, balances time of day, and drops the 12 hours before each change. That last step matters: a set is often changed because it is failing, and keeping those hours roughly doubled the apparent wear effect on stored data. With them dropped, a rise on the second day of wear remains and its interval excludes zero for both the cannula and tubing events. The size is in the private findings file, since it is a personal health statistic.
+`forecasting/site_age.py` (record 0306) compares each set only with its own first day, balances time of day, and drops the 12 hours before each change. That last step matters: a set is often changed because it is failing, so the hours before a change inflate any wear effect. The results are in the private findings file, since they are personal health statistics.
 
 ### Day-level drift outside meals
 
-`forecasting/drift.py` (record 0307) is oref's autosens idea without the dosing parts. On stored data a day's value barely predicts the next day's (correlation about 0.1) and a week's predicts the next week's only weakly (about 0.2). So a daily "sensitivity" number would mostly be noise here, and none is reported as one. Weekly values may still be useful as context.
+`forecasting/drift.py` (record 0307) is oref's autosens idea without the dosing parts. How well one day's or week's value predicts the next is in the private findings file. No daily "sensitivity" number is reported, because a single day is too noisy to carry one.
 
 ### Likely meals behind zero-carb override boluses
 
-`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. The rule fires on most logged meals and on few corrections, and the override rate falls between them. The share of overrides that look like meals, with its bootstrap interval and a check by starting glucose, is in the private findings file. Only about one in six overrides is isolated enough to score.
+`forecasting/override_meals.py` (record 0308) scores each isolated zero-carb override by the carbs its aftermath implies, and calibrates the 15 g threshold on two groups the log already labels: user boluses with carbs, and zero-carb user boluses entered while high. The rule fires on most logged meals and on few corrections, and the override rate falls between them. The share of overrides that look like meals, with its bootstrap interval and a check by starting glucose, is in the private findings file. Only isolated overrides can be scored.
 
 ## What is not done
 
