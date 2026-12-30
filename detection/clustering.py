@@ -342,11 +342,20 @@ def filter_low_coverage_days(
 
 
 def select_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Project to `SELECTED_FEATURES`, in canonical order. Raises on missing columns."""
+    """Project to `SELECTED_FEATURES`, in canonical order. Raises on missing columns.
+
+    Insulin totals of a day whose record is incomplete, such as one when no pump
+    was worn, are blanked so they are imputed and not read as very low insulin.
+    """
     missing = [c for c in SELECTED_FEATURES if c not in df.columns]
     if missing:
         raise ValueError(f"daily-features frame missing columns: {missing}")
-    return df.loc[:, list(SELECTED_FEATURES)].reset_index(drop=True)
+    out = df.loc[:, list(SELECTED_FEATURES)].reset_index(drop=True)
+    if "insulin_complete" in df.columns:
+        known = df["insulin_complete"].fillna(False).astype(bool).to_numpy()
+        for name in ("total_daily_insulin", "basal_bolus_ratio"):
+            out[name] = out[name].where(known)
+    return out
 
 
 def impute_median(

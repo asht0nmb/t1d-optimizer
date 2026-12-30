@@ -14,8 +14,8 @@ Found while measuring the first fix. A stopped pump in a drawer goes on logging 
 
 ## Effect on the stored history
 
-- 1,617 complete days became 1,222. Of the days lost, 389 had no basal at all.
-- Three of 70 four-week periods changed. Daily insulin rose by 6%, 24% and 249% in them, because the unworn days no longer pull the average down. The latest 19 periods did not change.
+- Days with no basal at all no longer count as complete. The number of days is left out here because it describes a person.
+- Most four-week periods are unchanged. In the few that changed, daily insulin rose, because the unworn days no longer pull the average down. The latest periods did not change.
 - Every change comes from the second rule. The first changed no four-week figure when tested alone.
 - Before, two periods gave different insulin figures depending on how many days either side of them were passed in. Now passing 1 day or 60 gives the same figures in all 70.
 

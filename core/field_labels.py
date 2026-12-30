@@ -117,7 +117,7 @@ _FIELDS: dict[str, tuple[Field, ...]] = {
     "basal": (
         _SERIAL, _SEQ, _TS, _UTC,
         Field("commanded_rate", "float", "Rate the pump was told to run", "units per hour", required=True,
-              note="Not the amount delivered. Use core.insulin_delivery."),
+              note="Not the amount delivered. Use core.insulin_delivery. A pump that nobody wears keeps logging 0, so a day of zeros is not a day without insulin (record 0205)."),
         Field("rate_source", "text", "What set the rate"),
         _new("profile_basal_rate", "float", "Rate in the active profile", "units per hour"),
         _new("algorithm_rate", "float", "Rate Control-IQ asked for", "units per hour",

@@ -99,3 +99,17 @@ def test_day_length_follows_local_midnights(default_config, day, minutes):
     sus = suspension([(at(day, "00:00") - pd.Timedelta(hours=1),
                        at(day, "00:00") + pd.Timedelta(days=2), "A")])
     assert daily_features({"suspension": sus}, day, default_config)["suspension_minutes"] == minutes
+
+
+def test_a_day_of_zeros_from_an_unworn_pump_is_not_complete(default_config):
+    zeros = basal_rows("A", 0.0, at(DAY, "00:00") - pd.Timedelta(days=1), at(DAY, "00:00") + pd.Timedelta(days=2))
+    zeros["rate_source"] = "suspended"
+    assert not daily_features({"basal": zeros}, DAY, default_config)["insulin_complete"]
+
+
+def test_a_bolus_on_a_day_of_zeros_shows_the_pump_was_worn(default_config):
+    zeros = basal_rows("A", 0.0, at(DAY, "00:00") - pd.Timedelta(hours=1), at(DAY, "01:00") + pd.Timedelta(days=1))
+    zeros["rate_source"] = "suspended"
+    bolus = pd.DataFrame({"timestamp": [at(DAY, "12:00")], "insulin_units": [2.0], "pump_serial": "A", "bolus_id": [1]})
+    f = daily_features({"basal": zeros, "bolus": bolus}, DAY, default_config)
+    assert f["insulin_complete"] and f["total_daily_insulin"] == pytest.approx(2.0)

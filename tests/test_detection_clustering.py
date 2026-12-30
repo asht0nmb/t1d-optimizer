@@ -363,3 +363,12 @@ def test_name_clusters_baseline_when_no_feature_stands_out():
     names = name_clusters(profiles, z_threshold=0.5)
     assert names[0] == "baseline"
     assert names[1] == "baseline"
+
+
+def test_a_day_with_an_unknown_insulin_total_is_not_read_as_low_insulin():
+    df = _synthetic_daily_features(4)
+    df["insulin_complete"] = [True, False, True, True]
+    out = select_features(df)
+    for name in ("total_daily_insulin", "basal_bolus_ratio"):
+        assert out[name].isna().tolist() == [False, True, False, False]
+    assert out["mean_bg"].notna().all()
