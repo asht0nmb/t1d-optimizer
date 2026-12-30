@@ -130,16 +130,14 @@ def _covered(start: np.ndarray, end: np.ndarray) -> float:
     return float(total)
 
 
-def _drop_idle(seg: pd.DataFrame, doses: np.ndarray, idle_hours: float) -> pd.DataFrame:
-    """Leave out long stretches in which no pump gave any insulin.
+def _idle(seg: pd.DataFrame, doses: np.ndarray, idle_hours: float) -> np.ndarray:
+    """True for segments in long stretches in which no pump gave any insulin.
 
     A pump that is not worn goes on logging a rate of zero, or falls silent with
     a stop as its last record. Between two moments
     of delivery, zeros reaching over ``idle_hours`` or more mean nobody wore it,
     so they say nothing about the insulin taken.
     """
-    if seg.empty:
-        return seg
     start, end = seg["start"].to_numpy(dtype="int64"), seg["end"].to_numpy(dtype="int64")
     off = seg["rate"].to_numpy(dtype=float) == 0
     given = np.sort(np.concatenate([start[~off], doses]))
@@ -147,9 +145,40 @@ def _drop_idle(seg: pd.DataFrame, doses: np.ndarray, idle_hours: float) -> pd.Da
     reach = pd.Series(end[off]).groupby(stretch).transform("max") - pd.Series(
         start[off]
     ).groupby(stretch).transform("min")
-    keep = np.ones(len(seg), dtype=bool)
-    keep[off] = (reach < idle_hours * 3.6e12).to_numpy()
-    return seg[keep]
+    idle = np.zeros(len(seg), dtype=bool)
+    idle[off] = (reach >= idle_hours * 3.6e12).to_numpy()
+    return idle
+
+
+def _doses(bolus: pd.DataFrame | None) -> np.ndarray:
+    if not _usable(bolus, "timestamp", "insulin_units"):
+        return np.array([], dtype="int64")
+    given = pd.to_numeric(bolus["insulin_units"], errors="coerce") > 0
+    return _ns(bolus.loc[given & bolus["timestamp"].notna(), "timestamp"])
+
+
+def not_worn(
+    frames: dict[str, pd.DataFrame], *, days: list[dt.date], tz: str, settings: MetricSettings
+) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Stretches ``daily_insulin`` treats as no pump worn, for the same ``days``.
+
+    On the pump's clock, and up to a day past either end of the period.
+    """
+    since, until = (
+        pd.Timestamp(local_day_bounds(days[0], tz=tz)[0]),
+        pd.Timestamp(local_day_bounds(days[-1], tz=tz)[1]),
+    )
+    seg = _basal_segments(frames, since, until, settings)
+    if seg.empty:
+        return []
+    seg = seg[_idle(seg, _doses(frames.get("bolus")), settings.pump_idle_hours)]
+    out: list[list[int]] = []
+    for a, b in sorted(zip(seg["start"].astype("int64"), seg["end"].astype("int64"))):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(pd.Timestamp(a, unit="ns", tz="UTC"), pd.Timestamp(b, unit="ns", tz="UTC")) for a, b in out]
 
 
 def _repeated_hours(basal: pd.DataFrame | None, limit: int) -> np.ndarray:
@@ -203,11 +232,8 @@ def daily_insulin(
     )
     seg = _basal_segments(frames, since, until, settings)
     bolus, requests = frames.get("bolus"), frames.get("requests")
-    doses = np.array([], dtype="int64")
-    if _usable(bolus, "timestamp", "insulin_units"):
-        given = pd.to_numeric(bolus["insulin_units"], errors="coerce") > 0
-        doses = _ns(bolus.loc[given & bolus["timestamp"].notna(), "timestamp"])
-    seg = _drop_idle(seg, doses, settings.pump_idle_hours)
+    if not seg.empty:
+        seg = seg[~_idle(seg, _doses(bolus), settings.pump_idle_hours)]
     seg_start, seg_end = seg["start"].to_numpy(dtype="int64"), seg["end"].to_numpy(dtype="int64")
     rate, seg_pump = seg["rate"].to_numpy(dtype=float), seg["pump"].to_numpy()
     repeated = _repeated_hours(frames.get("basal"), settings.repeated_hour_commands)

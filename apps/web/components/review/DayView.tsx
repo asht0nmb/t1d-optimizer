@@ -111,6 +111,7 @@ export function DayView({ bundle, date, mark }: { bundle: ReviewBundle; date: st
               <Row name={<>All insulin <LabelNote figure="tdd" labels={bundle.labels} /></>} value={units(total)} strong />
             </dl>
             {carbNotes(day).map((note) => <p key={note} className="mt-3 text-muted-foreground">{note}</p>)}
+            {day.not_worn.length > 0 ? <p className="mt-3 text-muted-foreground">No pump gave any insulin for {bundle.idle_hours} hours or more around this time, so it counts as not worn. What insulin was taken then is not known.</p> : null}
             {day.skipped_hour ? <p className="mt-3 text-muted-foreground">The clocks went back on this day, but the pump did not repeat the hour. That hour counts as missing in the share of readings present, although no readings were lost.</p> : null}
             {day.pumps > 1 ? <p className="mt-3 text-muted-foreground">Two pumps recorded on this day. Repeated readings are counted once.{day.insulin.basal === null ? " Their basal records overlap or are incomplete, so basal is not known." : ""} Boluses and carbs logged by both would be counted twice.</p> : null}
           </Panel>
@@ -165,6 +166,7 @@ function DayChart({
 
   const reading = minute === null ? null : readingAt(day.cgm, minute);
   const gap = minute === null ? null : day.gaps.find((g) => minute >= g.from && minute <= g.to);
+  const idle = minute !== null && day.not_worn.some((s) => minute >= s.from && minute < s.to);
   const paused = minute === null ? null : day.suspensions.find((s) => minute >= s.from && minute < s.to);
   const rate = minute === null ? null : rateAt(day.basal, minute);
   const beside = minute === null || !other ? null : readingAt(other.cgm, minute);
@@ -172,7 +174,7 @@ function DayChart({
     clock(minute),
     reading ? `${reading[1]} mg/dL${reading[2] ? " (arrived late)" : ""}` : gap ? `no reading, ${gapName[gap.cause].toLowerCase()}` : "no reading",
     ...(other ? [beside ? `${beside[1]} mg/dL on ${dayLabel(other.date)}` : `no reading on ${dayLabel(other.date)}`] : []),
-    paused ? "insulin suspended" : rate && rate[1] !== null ? `basal ${rate[1].toFixed(2)} units/h${rate[2] != null ? `, programmed ${rate[2].toFixed(2)}` : ""}` : "basal not known",
+    idle ? "no pump worn, so insulin is not known" : paused ? "insulin suspended" : rate && rate[1] !== null ? `basal ${rate[1].toFixed(2)} units/h${rate[2] != null ? `, programmed ${rate[2].toFixed(2)}` : ""}` : "basal not known",
   ];
   const levels = [targets.very_low, targets.low, targets.high, targets.very_high, ...(ceiling > 300 ? [350] : [])];
   // Label meal and manual boluses, skipping any that would overprint.
@@ -299,6 +301,15 @@ function DayChart({
         <text x={LEFT - 8} y={basalTop + 12} textAnchor="end" className="axis-label">units/h</text>
         <path d={stepPath(day.basal, 1, 1440, x, yr, true)} fill="var(--c-basal)" />
         <path d={stepPath(day.basal, 2, 1440, x, yr)} fill="none" stroke="hsl(var(--foreground))" strokeWidth="1.5" strokeDasharray="4 3" />
+        {day.not_worn.map((s, i) => {
+          const w = Math.max(3, x(s.to) - x(s.from));
+          return (
+            <g key={`n${i}`}>
+              <rect x={x(s.from)} y={basalTop} width={w} height={BASAL} fill={hatch.fill} opacity="0.7" />
+              {w > 110 ? <text x={x(s.from) + w / 2} y={basalTop + BASAL / 2 + 5} textAnchor="middle" className="chart-note" fontWeight="700" stroke="hsl(var(--card))" strokeWidth="6" paintOrder="stroke">No pump worn</text> : null}
+            </g>
+          );
+        })}
         {day.suspensions.map((s, i) => {
           const w = Math.max(3, x(s.to) - x(s.from));
           return (
@@ -338,7 +349,9 @@ function Legend({ day, other }: { day: ReviewDay; other: ReviewDay | null }) {
           Basal programmed
         </li>
       ) : null}
-      {day.gaps.length > 0 ? <li className="flex items-center gap-1.5"><Swatch hatch />No readings</li> : null}
+      {day.gaps.length > 0 || day.not_worn.length > 0 ? (
+        <li className="flex items-center gap-1.5"><Swatch hatch />{day.not_worn.length === 0 ? "No readings" : day.gaps.length === 0 ? "No pump worn" : "No readings, or no pump worn"}</li>
+      ) : null}
       {day.suspensions.length > 0 ? (
         <li className="flex items-center gap-1.5">
           <svg width="16" height="12" aria-hidden="true" className="rounded-sm border border-border">
@@ -394,6 +407,7 @@ function Events({ day, bundle }: { day: ReviewDay; bundle: ReviewBundle }) {
     ...day.alarms.map((a) => ({ minute: a.minute, text: alarmName(a.name) })),
     ...day.changes.map((c) => ({ minute: c.minute, text: changeName[c.kind] })),
     ...day.gaps.map((g) => ({ minute: g.from, text: g.cause === "after_data" ? "The data ends here" : g.cause === "clock_change" ? `Pump clock moved ahead ${duration(g.to - g.from)}` : `No readings for ${duration(g.to - g.from)} (${gapName[g.cause].toLowerCase()})` })),
+    ...day.not_worn.map((s) => ({ minute: s.from, text: `No pump worn for ${duration(s.to - s.from)} of this day` })),
     ...day.suspensions.map((s) => ({
       minute: s.from,
       text: s.open

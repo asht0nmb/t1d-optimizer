@@ -6,7 +6,7 @@
 export type BandKey = "tbr2" | "tbr1" | "tir" | "tar1" | "tar2";
 export type Bands = Record<BandKey, number>;
 export type Purpose = "meal" | "correction" | "automatic" | "unknown";
-export type GapCause = "no_signal" | "pump_off" | "sensor_change" | "unexplained" | "clock_change" | "after_data";
+export type GapCause = "no_signal" | "pump_off" | "sensor_change" | "unexplained" | "not_worn" | "clock_change" | "after_data";
 
 export interface Span {
   from: number;
@@ -55,6 +55,8 @@ export interface ReviewDay {
   /** The clocks went back and the pump did not repeat the hour. */
   skipped_hour: boolean;
   suspensions: Suspension[];
+  /** No pump gave insulin for a day or more around these times (record 0205). */
+  not_worn: Span[];
   boluses: Bolus[];
   basal: BasalStep[];
   /** Null means the log does not cover that day, which is not zero. */
@@ -228,6 +230,8 @@ export interface ReviewBundle {
   days: ReviewDay[];
   meals: Meal[];
   meal_window: number;
+  /** Hours without insulin from any pump after which none counts as worn. */
+  idle_hours: number;
   findings: FindingsDoc | null;
   labels: FieldLabel[];
   columns: Column[];

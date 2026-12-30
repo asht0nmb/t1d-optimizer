@@ -20,6 +20,7 @@ import yaml
 
 from core.field_labels import FIELDS
 from core.metrics.compare import compare_suites
+from core.metrics.insulin import not_worn
 from core.metrics.preprocess import clean_cgm, has_true_time
 from core.metrics.registry import METRICS
 from core.metrics.report import ReportWindow
@@ -189,14 +190,35 @@ def _skipped_hours(period: pd.DataFrame, clock: _Clock, true_times: bool) -> dic
     return out
 
 
-def _recorded_days(df: pd.DataFrame, column: str, tz: str) -> tuple[str, str] | None:
-    """First and last local day on which a log holds a value in ``column``."""
-    if df.empty or column not in df.columns:
-        return None
-    at = _utc(df.loc[df[column].notna(), "timestamp"]).dropna()
+def _with_ends(part: pd.DataFrame, whole: pd.DataFrame) -> pd.DataFrame:
+    """``part`` of a log plus the log's first and last rows."""
+    if whole.empty:
+        return part
+    at = _utc(whole["timestamp"]).reset_index(drop=True).dropna()
     if at.empty:
-        return None
-    return tuple(t.tz_convert(tz).date().isoformat() for t in (at.min(), at.max()))
+        return part
+    ends = whole.iloc[[at.idxmin(), at.idxmax()]]
+    outside = ends[~ends.index.isin(part.index)]
+    return part if outside.empty else pd.concat([part, outside[~outside.index.duplicated()]])
+
+
+def _outside(
+    spans: list[tuple[pd.Timestamp, pd.Timestamp, dict]], holes: list[tuple[pd.Timestamp, pd.Timestamp]]
+) -> list[tuple[pd.Timestamp, pd.Timestamp, dict]]:
+    """The parts of ``spans`` that lie in none of ``holes``."""
+    for lo, hi in holes:
+        spans = [(a, b, x) for s, e, x in spans for a, b in ((s, min(e, lo)), (max(s, hi), e)) if b > a]
+    return spans
+
+
+def _blank(steps: list[list[float | None]], holes: list[dict]) -> list[list[float | None]]:
+    """Basal steps with nothing drawn inside ``holes``."""
+    for hole in holes:
+        running = [s for s in steps if s[0] <= hole["to"]]
+        steps = ([s for s in steps if s[0] < hole["from"]] + [[hole["from"], None, None]]
+                 + ([[hole["to"], *running[-1][1:]]] if running and hole["to"] < 1440 else [])
+                 + [s for s in steps if s[0] > hole["to"]])
+    return steps
 
 
 def _pumps_by_day(tables: list[pd.DataFrame], tz: str) -> dict[str, int]:
@@ -381,13 +403,18 @@ def _override(row: pd.Series) -> float | None:
 
 def _gap_cause(
     a: pd.Timestamp, b: pd.Timestamp, shutdowns: list[tuple[pd.Timestamp, pd.Timestamp]],
-    sensor_stops: pd.Series, signal_alarms: pd.Series,
+    sensor_stops: pd.Series, signal_alarms: pd.Series, idle: list[tuple[pd.Timestamp, pd.Timestamp]],
 ) -> str:
     """What the pump recorded around the gap. Nothing recorded means unexplained."""
-    off = sum(max(0.0, (min(b, e) - max(a, s)).total_seconds()) for s, e in shutdowns)
+    def share(spans: list) -> float:
+        inside = sum(max(0.0, (min(b, e) - max(a, s)).total_seconds()) for s, e in spans)
+        return inside / (b - a).total_seconds()
+
     near = pd.Timedelta(minutes=GAP_MIN)
-    if off > 0.5 * (b - a).total_seconds():
+    if share(shutdowns) > 0.5:
         return "pump_off"
+    if share(idle) > 0.5:
+        return "not_worn"
     if ((sensor_stops >= a - near) & (sensor_stops <= b)).any():
         return "sensor_change"
     # The pump raises this alert about 20 minutes after the signal goes.
@@ -428,9 +455,6 @@ def build_bundle(
     tz = config.timezone
     clock = _Clock(tz)
     frames = _frames(source)
-    # A log that has not started or has stopped says nothing about a day.
-    bolus_days = _recorded_days(frames["bolus"], "insulin_units", tz)
-    carb_days = _recorded_days(frames["requests"], "timestamp", tz)
 
     settings = MetricSettings.from_config(config)
     late = pd.Series(dtype="datetime64[ns, UTC]")
@@ -448,6 +472,9 @@ def build_bundle(
     # The metrics also need the period before this one, for the comparison.
     history = {name: _near(name, df, clock.midnight(day_list[0] - dt.timedelta(days=days)), end)
                for name, df in frames.items()}
+    # Their first and last rows tell the metrics which days the logs reach.
+    for name in ("bolus", "requests"):
+        history[name] = _with_ends(history[name], frames[name])
     # Keep a day on each side: the rate running at midnight, and the last meal.
     frames = {name: _near(name, df, start, end) for name, df in frames.items()}
 
@@ -497,15 +524,19 @@ def build_bundle(
         & al["alarm_name"].astype(str).str.replace("_", "").str.lower().str.contains("outofrange"), "_ts"]
     stops = none if ev.empty else _utc(ev.loc[
         (ev["event_type"] == "cgm_session") & ev["event_subtype"].astype(str).str.contains("stop"), "timestamp"])
+    idle = [(clock.local(a), clock.local(b))
+            for a, b in not_worn(history, days=day_list, tz=tz, settings=settings)]
     skipped = _skipped_hours(period, clock, has_true_time(frames["cgm"]))
     clock.skipped = set(skipped.values())
     jumps = _clock_jumps(period)
-    gap_spans = [(a, b, dict(cause="clock_change" if a in jumps else _gap_cause(a, b, shutdowns, stops, signal)))
+    gap_spans = [(a, b, dict(cause="clock_change" if a in jumps else _gap_cause(a, b, shutdowns, stops, signal, idle)))
                  for a, b in find_gaps(period["wall"], start, data_end) if a not in skipped]
     if end - data_end > pd.Timedelta(minutes=GAP_MIN):
         gap_spans.append((data_end, end, dict(cause="after_data")))
 
-    susp_day = _spans_by_day(susp_spans, clock, day_list)
+    # A pump nobody wears is not a suspension: nothing says what insulin was taken.
+    susp_day = _spans_by_day(_outside(susp_spans, idle), clock, day_list)
+    idle_day = _spans_by_day([(a, b, {}) for a, b in idle], clock, day_list)
     gap_day = _spans_by_day(gap_spans, clock, day_list)
 
     boluses: dict[str, list[dict]] = {}
@@ -566,14 +597,11 @@ def build_bundle(
             day, minute = clock.split(c["started_at"])
             changes.setdefault(day, []).append(dict(minute=minute, kind=_change_kind(c)))
 
-    # Days on which the pump itself recorded anything about insulin.
-    pump_days: set[str] = set()
-    for name in ("basal", "bolus", "requests"):
+    # Days on which a bolus was asked for or given.
+    dosed: set[str] = set()
+    for name in ("bolus", "requests"):
         if not frames[name].empty:
-            pump_days |= {str(d) for d in _utc(frames[name]["timestamp"]).dropna().dt.tz_convert(tz).dt.date}
-
-    def known(key: str, span: tuple[str, str] | None) -> bool:
-        return key in pump_days and span is not None and span[0] <= key <= span[1]
+            dosed |= {str(d) for d in _utc(frames[name]["timestamp"]).dropna().dt.tz_convert(tz).dt.date}
 
     pumps = _pumps_by_day([frames["cgm"], basal], tz)
     out_days = []
@@ -582,10 +610,13 @@ def build_bundle(
         rows = by_day.get(key)
         m = daily[key]
         day_bolus = boluses.get(key, [])
-        has_bolus, has_carbs = known(key, bolus_days), known(key, carb_days)
         # Two pumps logging the same hours give two answers for basal.
         overlap = m["two_pump_minutes"] > settings.basal_max_hold_minutes
         length = (clock.midnight(day + dt.timedelta(days=1)) - clock.midnight(day)).total_seconds() / 60
+        # The metrics leave a figure empty on days its log does not reach. With no
+        # known basal and no bolus either, nothing shows a pump was in use.
+        in_use = key in dosed or length - m["basal_unknown_minutes"] > 1
+        has_bolus, has_carbs = in_use and pd.notna(m["bolus_units"]), in_use and pd.notna(m["carbs_g"])
         in_records = sum((b - a).total_seconds() / 60 for a, b in _pieces(clock, day))
         drawn = sum(g["to"] - g["from"] for g in gap_day[key] if g["cause"] != "clock_change")
         by_purpose = {"meal": 0.0, "correction": 0.0, "automatic": 0.0, "unknown": 0.0}
@@ -611,10 +642,11 @@ def build_bundle(
                 skipped_hour=day in clock.skipped,
                 suspensions=susp_day[key],
                 boluses=day_bolus,
-                basal=[] if basal.empty or overlap else _day_basal(basal, clock, day, hold),
+                basal=[] if basal.empty or overlap else _blank(_day_basal(basal, clock, day, hold), idle_day[key]),
+                not_worn=idle_day[key],
                 insulin=dict(basal=_num(m["basal_units"]) if m["insulin_complete"] else None,
                              **{k: _num(v) if has_bolus else None for k, v in by_purpose.items()}),
-                carbs=int(m["carbs_g"]) if has_carbs and pd.notna(m["carbs_g"]) else None,
+                carbs=int(m["carbs_g"]) if has_carbs else None,
                 carbs_apart=carbs_apart[key],
                 pumps=pumps.get(key, 0),
                 alarms=alarms.get(key, []),
@@ -692,6 +724,7 @@ def build_bundle(
         days=out_days,
         meals=meals,
         meal_window=int(settings.meal_window_minutes),
+        idle_hours=int(settings.pump_idle_hours),
         findings=findings,
         labels=load_labels(),
         columns=_columns(),
