@@ -6,7 +6,7 @@ The owner asked whether mislabeled data beyond their own notes had been looked f
 
 | Field | Said | Is |
 | --- | --- | --- |
-| `alarms.param2` on alerts 0 and 17 and alarm 8 | units left in the cartridge | tenths of a unit. The alerts fire just under 20 and 5 units, and the alarm under 1 |
+| `alarms.param2` on alerts 0 and 17 and alarm 8 | units left in the cartridge | tenths of a unit. The levels are 20 (the default), 5 and 1 units |
 | `site_changes.cartridge_units`, `insulin_volume` | insulin loaded | the pump's first estimate, in steps of 40, 60, 120, 180 and 240, where 240 means 240 or more |
 | `cgm.trend_mgdl_per_min` on backfilled rows | 0, which reads as flat | not sent by the pump. Now empty |
 | `bolus.timestamp` | pump clock time | when the bolus finished. `requests.timestamp` is when it was asked for |

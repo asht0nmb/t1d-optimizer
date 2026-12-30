@@ -12,13 +12,13 @@ In order of how much waits on them.
   - 0003: time without insulin means suspended time. Control-IQ setting the rate to zero is reported separately.
   - 0008: a gap starts at 15 minutes. Change `cgm_gaps.min_minutes` for another limit.
   - 0009: steps up to 60 minutes apart are one site change. Change `site_changes.step_window_minutes`.
-  - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds the true time.
+  - 0002: your home time zone labels the pump clock, also while travelling. `timestamp_utc` holds that time converted to UTC, which can be several minutes early because the pump's clock runs slow.
   - 0005: the alarm names, listed in `docs/operating_docs/PUMP_CODES.md`.
 - Undecided: `scripts/repair_nightly_sync_tz.py` and two older docs on `main` hold dated bolus ids and one CGM sequence number from your pump. They name nobody and hold no glucose values, and `main` is public. To settle: accept them, or ask for a history rewrite like the October one. The script should not be run again either way.
 - Undecided: do totals and averages about you count as personal? `docs/ml-notes/clustering.md`, `supervised-models.md` and `ERRATA-2026-10-14.md` hold the length of your history, its coverage, day-type profiles and shares. They name nobody and hold no dated readings, and copies are on older pushed branches. The same kind of number was taken out of the overnight documents. To settle: keep them, or say to remove them, and whether from the history too.
 - Would help: some stretches of the stored history hold neither readings nor basal, although Tandem lists the pump as covering them. Older downloads could lose a part without saying so. The new `fetch` names a part that fails, so the download will show whether Tandem has them. If you remember not using the pump then, that also settles it.
 - Would help: three days you know well, compared by eye with t:connect after the download.
-- For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Your notes stopped partway, so add anything it doesn't cover.
+- For information: what was found for each of your notes is in `docs/operating_docs/DATA_REVIEW_2026-12-26.md`. Every stored column was checked on 2026-12-30: `docs/updates/2026-12-30-field-label-check.md` lists the wrong labels that were not in your notes, and `DATA_CATALOG_V5.md` says how each one was checked.
 
 ## Metrics
 
