@@ -104,6 +104,7 @@ export const gapName = {
   pump_off: "Pump off",
   sensor_change: "Sensor change",
   unexplained: "Unexplained",
+  not_worn: "No pump worn",
   clock_change: "Pump clock moved ahead",
   after_data: "After the last reading",
 } as const;
