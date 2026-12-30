@@ -336,4 +336,7 @@ def test_suspension_that_began_long_before_the_period_is_kept(default_config, fr
         suite = compute_metric_suite(
             loaded.raw, config=default_config, window=ReportWindow(END, 28, "America/Los_Angeles"))
         day = suite.daily.iloc[0]
-        assert day["insulin_complete"] and day["basal_units"] == pytest.approx(16.2, abs=0.1)
+        assert day["basal_units"] == pytest.approx(16.2, abs=0.1)
+        # Stopped for over a day, so no pump was worn (decision 0205): unknown, not zero.
+        assert day["basal_unknown_minutes"] == pytest.approx(360, abs=5)
+        assert not day["insulin_complete"]
